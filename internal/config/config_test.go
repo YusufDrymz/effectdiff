@@ -7,7 +7,7 @@ import (
 )
 
 func TestParse(t *testing.T) {
-	cfg, err := parse("effectdiff.yaml", []byte(`
+	cfg, err := Parse("effectdiff.yaml", []byte(`
 service:
   build: go build -o bin/api .
   start: ./bin/api -addr :{{ service.port }}
@@ -29,7 +29,7 @@ service:
 }
 
 func TestParseDefaults(t *testing.T) {
-	cfg, err := parse("f", []byte("service: {start: ./api}"))
+	cfg, err := Parse("f", []byte("service: {start: ./api}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestParseDefaults(t *testing.T) {
 }
 
 func TestParseDependencies(t *testing.T) {
-	cfg, err := parse("f", []byte(`
+	cfg, err := Parse("f", []byte(`
 service:
   start: ./api
   env: {DATABASE_URL: "{{ postgres.main.url }}"}
@@ -92,7 +92,7 @@ func TestParseErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parse("f", []byte(tt.in))
+			_, err := Parse("f", []byte(tt.in))
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -109,7 +109,7 @@ func FuzzParse(f *testing.F) {
 	f.Add([]byte("service:\n  start: x\n  env: {A: '{{ service.port }}'}\n"))
 	f.Add([]byte("a: &a [*a]\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		if cfg, err := parse("f", data); err == nil && cfg.Service.Start == "" && cfg.Service.Dockerfile == "" {
+		if cfg, err := Parse("f", data); err == nil && cfg.Service.Start == "" && cfg.Service.Dockerfile == "" {
 			t.Error("accepted a config that starts nothing")
 		}
 	})

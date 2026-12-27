@@ -146,10 +146,29 @@ func (p *Postgres) step(ctx context.Context, reg *cleanup.Registry, n int, step 
 		log := filepath.Join(p.spec.LogDir, fmt.Sprintf("%s-%s-setup-%d.log", p.spec.Version, p.spec.Key, n))
 		return runtime.Command{Title: title + " (" + step.Run + ")", Line: line, Dir: p.spec.Dir, Env: env, Log: log}.Run(ctx, reg)
 	}
-	path := step.SQL
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(p.spec.Dir, path)
+	pattern := step.SQL
+	if !filepath.IsAbs(pattern) {
+		pattern = filepath.Join(p.spec.Dir, pattern)
 	}
+	files := []string{pattern}
+	if strings.ContainsAny(step.SQL, "*?[") {
+		var err error
+		if files, err = filepath.Glob(pattern); err != nil {
+			return fmt.Errorf("%s: %s: %w", title, step.SQL, err)
+		}
+		if len(files) == 0 {
+			return fmt.Errorf("%s: no file matches %s", title, step.SQL)
+		}
+	}
+	for _, path := range files { // sorted by name
+		if err := p.runFile(ctx, title, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Postgres) runFile(ctx context.Context, title, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("%s: %w", title, err)
@@ -157,7 +176,7 @@ func (p *Postgres) step(ctx context.Context, reg *cleanup.Registry, n int, step 
 	defer func() { _ = f.Close() }()
 	// psql from the image, so it does not have to be installed here.
 	_, err = docker.Cmd{Args: append([]string{"exec", "-i"}, p.psql(dbName, "-f", "-")...), Stdin: f}.Run(ctx)
-	return p.psqlError(ctx, title+" ("+step.SQL+")", err)
+	return p.psqlError(ctx, title+" ("+filepath.Base(path)+")", err)
 }
 
 // Reset puts the database back to the state after setup. Open connections are
@@ -186,6 +205,16 @@ func (p *Postgres) Reset(ctx context.Context) error {
 			END LOOP;
 		END $$`,
 	)
+}
+
+// Tables returns the number of tables in the database of the service.
+func (p *Postgres) Tables(ctx context.Context) (int, error) {
+	out, err := docker.Run(ctx, "exec", p.container, "psql", "-X", "-q", "-A", "-t", "-h", "/var/run/postgresql", "-U", user, "-d", dbName,
+		"-c", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(out))
 }
 
 func disconnect(names ...string) string {

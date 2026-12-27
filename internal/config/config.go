@@ -59,10 +59,11 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parse(path, data)
+	return Parse(path, data)
 }
 
-func parse(file string, data []byte) (*Config, error) {
+// Parse checks the content of a config file. file is only used in errors.
+func Parse(file string, data []byte) (*Config, error) {
 	var cfg Config
 	root, err := strictyaml.Decode(file, data, &cfg)
 	if err != nil {

@@ -15,9 +15,9 @@ type Severity string
 
 // Info never fails a run.
 const (
-	Breaking  Severity = "breaking"
-	Attention Severity = "attention"
-	Info      Severity = "info"
+	Breaking Severity = "breaking"
+	Warning  Severity = "warning"
+	Info     Severity = "info"
 )
 
 // Kind is what changed.
@@ -56,16 +56,17 @@ var severities = map[Kind]Severity{
 	FieldNew: Info, ListOrder: Info, HeaderNew: Info, Queries: Info,
 }
 
-// Severity returns the severity of a kind, Attention unless listed otherwise.
+// Severity returns the severity of a kind, Warning unless listed otherwise.
 func (k Kind) Severity() Severity {
 	if s, ok := severities[k]; ok {
 		return s
 	}
-	return Attention
+	return Warning
 }
 
 // Finding is one difference between base and head.
 type Finding struct {
+	ID       string   `json:"id"` // "F1", only valid within one result
 	Kind     Kind     `json:"kind"`
 	Severity Severity `json:"severity"`
 	Scenario string   `json:"scenario"`
@@ -102,7 +103,7 @@ func (f *Finding) Sign(volatile bool) {
 
 // Sort puts the most severe first and keeps the order of the requests.
 func Sort(all []Finding) {
-	rank := map[Severity]int{Breaking: 0, Attention: 1, Info: 2}
+	rank := map[Severity]int{Breaking: 0, Warning: 1, Info: 2}
 	slices.SortStableFunc(all, func(a, b Finding) int {
 		return cmp.Compare(rank[a.Severity], rank[b.Severity])
 	})

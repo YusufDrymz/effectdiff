@@ -80,7 +80,7 @@ func scan(t *testing.T, c *pgx.Conn, sql string) (out string) {
 
 func TestResetRestoresTheSeed(t *testing.T) {
 	t.Parallel()
-	p, err := start(t, "reset", config.Step{SQL: "schema.sql"})
+	p, err := start(t, "reset", config.Step{SQL: "*.sql"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,11 +119,12 @@ func TestSetupErrors(t *testing.T) {
 		want []string
 	}{
 		{"command", config.Step{Run: "echo $PGDATABASE $NOTE {{ postgres.main.user }}; exit 3"}, []string{"setup step 1", "exit status 3", "app third postgres"}},
+		{"nothing matches", config.Step{SQL: "none/*.sql"}, []string{"no file matches none/*.sql"}},
 		{"sql", config.Step{SQL: "bad.sql"}, []string{"setup step 1", "bad.sql"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := start(t, "err"+tt.name, tt.step)
+			_, err := start(t, "err"+strings.ReplaceAll(tt.name, " ", ""), tt.step)
 			if err == nil {
 				t.Fatal("no error")
 			}
