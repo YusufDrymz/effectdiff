@@ -143,8 +143,8 @@ func TestResponses(t *testing.T) {
 		{"order is random and an element is gone", one(ok(`[1,2,3]`)), one(ok(`[2,1,3]`)), one(ok(`[3,1]`)), []string{"list_length: $ has 2 elements, had 3"}},
 		{"length is random", one(ok(`[1,2,3]`)), one(ok(`[1,2]`)), one(ok(`[1]`)), nil},
 		{"random value", one(ok(`{"token":"abc"}`)), one(ok(`{"token":"def"}`)), one(ok(`{"token":"xyz"}`)), nil},
-		{"random value is null now", one(ok(`{"token":"abc"}`)), one(ok(`{"token":"def"}`)), one(ok(`{"token":null}`)), []string{`field_null: $.token is null, was "abc"`}},
-		{"random value is gone", one(ok(`{"token":"abc"}`)), one(ok(`{"token":"def"}`)), one(ok(`{}`)), []string{`field_missing: $.token is gone, was "abc"`}},
+		{"random value is null now", one(ok(`{"token":"abc"}`)), one(ok(`{"token":"def"}`)), one(ok(`{"token":null}`)), []string{`field_null: $.token is null, was (hidden)`}},
+		{"random value is gone", one(ok(`{"token":"abc"}`)), one(ok(`{"token":"def"}`)), one(ok(`{}`)), []string{`field_missing: $.token is gone, was (hidden)`}},
 		{"field is not always there", one(ok(`{"a":1}`)), one(ok(`{}`)), one(ok(`{}`)), nil},
 		{"field appears sometimes", one(ok(`{}`)), one(ok(`{"a":1}`)), one(ok(`{"a":1}`)), nil},
 		{"text", one(ok("a\nb\nc")), nil, one(ok("a\nx\nc")), []string{"body: body changed: b → x"}},
@@ -287,6 +287,15 @@ func TestQueries(t *testing.T) {
 		{"fails in base too", one(item("SELECT x", "!42703")), nil, one(item("SELECT x", "!42703")), nil},
 		{"drivers and settings", one(ok("")), nil, one(ok("", q("SET x = 1", "SET"), q("SELECT * FROM pg_catalog.pg_type", "SELECT 1"), q("-- ping", ""))), nil},
 	})
+}
+
+func TestUnreliable(t *testing.T) {
+	base := play(0, ok("1"), ok("1"), answer{status: 404})
+	again := play(0, ok("1"), answer{status: 500}, answer{err: fmt.Errorf("EOF")})
+	got := Unreliable(base, again)
+	if len(got) != 2 || !strings.Contains(got[0], "request 2") || !strings.Contains(got[0], "status 200 and status 500") || !strings.Contains(got[1], "no answer (EOF)") {
+		t.Errorf("got %q", got)
+	}
 }
 
 func TestConfirm(t *testing.T) {

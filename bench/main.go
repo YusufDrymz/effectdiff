@@ -129,11 +129,23 @@ func try(bin string, c change) (outcome, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	_ = cmd.Run() // 1 is a result as well
-	var result struct{ Findings []finding.Finding }
-	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
-		return outcome{}, fmt.Errorf("effectdiff failed: %s", strings.TrimSpace(stderr.String()))
+	var result struct {
+		Findings, Unstable []finding.Finding
+		Warnings           []string
 	}
-	return judge(c, result.Findings), nil
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		return outcome{}, fmt.Errorf("effectdiff failed: %s", strings.Join(strings.Fields(stderr.String()), " "))
+	}
+	o := judge(c, result.Findings)
+	if !o.ok {
+		for _, f := range result.Unstable {
+			if f.Severity != finding.Info {
+				o.detail += fmt.Sprintf(" (unstable: %s@%d)", f.Kind, f.Step)
+			}
+		}
+		o.detail += strings.Join(result.Warnings, "; ")
+	}
+	return o, nil
 }
 
 func judge(c change, found []finding.Finding) outcome {

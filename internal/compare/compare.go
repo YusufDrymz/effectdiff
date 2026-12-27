@@ -5,12 +5,15 @@
 package compare
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/driver"
 	"github.com/YusufDrymz/effectdiff/internal/finding"
+	"github.com/YusufDrymz/effectdiff/internal/observe"
 )
 
 // Run is what one version did.
@@ -23,6 +26,30 @@ type Run struct {
 func Compare(base, again, head Run) []finding.Finding {
 	// Swapping the base runs removes what is only due to a hiccup in one of them.
 	return both(diff(base, again, head), diff(again, base, head))
+}
+
+// Unreliable names requests that base itself answers differently. They cannot be
+// compared, and passing over them in silence would look like "no difference".
+func Unreliable(base, again Run) (out []string) {
+	answer := func(r driver.Response) string {
+		if r.Err != nil {
+			return "no answer (" + r.Err.Error() + ")"
+		}
+		return fmt.Sprintf("status %d", r.Status)
+	}
+	for i, r := range base.Results {
+		if i >= len(again.Results) {
+			break
+		}
+		for j := range min(len(r.Steps), len(again.Results[i].Steps)) {
+			b, a := r.Steps[j].Response, again.Results[i].Steps[j].Response
+			if b.Err != nil || a.Err != nil || b.Status != a.Status {
+				out = append(out, fmt.Sprintf("%s, request %d (%s) was not compared, base gives %s and %s",
+					r.Scenario.Name, j+1, r.Scenario.Steps[j].Request, answer(b), answer(a)))
+			}
+		}
+	}
+	return out
 }
 
 // Confirm splits findings by whether further comparisons show them too.
@@ -120,7 +147,51 @@ func (c *collector) add(kind finding.Kind, subject, base, head string, volatile 
 		}
 	}
 	f.Sign(volatile)
+	if sensitive.MatchString(subject) {
+		f.Base, f.Head = hide(f.Base), hide(f.Head)
+	}
 	c.findings = append(c.findings, f)
+}
+
+// Results are written to disk and end up in reports.
+var sensitive = regexp.MustCompile(`(?i)password|passwd|secret|token|authorization|api_?key|credential|session|set-cookie [^ ]+$`)
+
+func hide(s string) string {
+	if s == "" || s == "null" || s == "NULL" {
+		return s
+	}
+	return "(hidden)"
+}
+
+// Timeline lists the statements of a request, without their values.
+func Timeline(r Run, scenario string, step int) []string {
+	for _, result := range r.Results {
+		if result.Scenario.Name != scenario || step > len(result.Steps) {
+			continue
+		}
+		s := result.Steps[step-1]
+		var out []string
+		events := slices.Clone(s.Events)
+		slices.SortStableFunc(events, func(a, b observe.Event) int { return a.Query.Start.Compare(b.Query.Start) })
+		for _, e := range events {
+			line := parseSQL(e.Query.SQL).text
+			if line == "" {
+				continue
+			}
+			switch {
+			case e.Query.Code != "":
+				line += "  -> error " + e.Query.Code
+			case len(e.Query.Tags) > 0:
+				line += "  -> " + strings.Join(e.Query.Tags, ", ")
+			}
+			out = append(out, line)
+		}
+		if s.Response.Err != nil {
+			return append(out, "no answer")
+		}
+		return append(out, fmt.Sprintf("status %d", s.Response.Status))
+	}
+	return nil
 }
 
 func short(s string) string {
