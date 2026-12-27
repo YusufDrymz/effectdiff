@@ -38,6 +38,27 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+func TestParseDependencies(t *testing.T) {
+	cfg, err := parse("f", []byte(`
+service:
+  start: ./api
+  env: {DATABASE_URL: "{{ postgres.main.url }}"}
+dependencies:
+  postgres.main:
+    version: 16
+    setup:
+      - migrate -database {{ postgres.main.url }} up
+      - sql: seed.sql
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dep := cfg.Dependencies["postgres.main"]
+	if dep.PostgresImage() != "postgres:16" || len(dep.Setup) != 2 || !strings.HasPrefix(dep.Setup[0].Run, "migrate") || dep.Setup[1].SQL != "seed.sql" {
+		t.Errorf("dependency = %+v", dep)
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	tests := []struct {
 		name, in string
@@ -61,6 +82,12 @@ func TestParseErrors(t *testing.T) {
 		{"ready is not a path", "service:\n  start: x\n  ready: healthz\n", []string{"f:3: ready must be a path"}},
 		{"timeout without unit", "service:\n  start: x\n  ready_timeout: 30\n", []string{"line 3"}},
 		{"timeout too short", "service:\n  start: x\n  ready_timeout: 5ms\n", []string{"f:3: ready_timeout must be"}},
+		{"dependency without version", "service: {start: x}\ndependencies:\n  postgres.main: {}\n", []string{`f:3: postgres.main needs "version"`}},
+		{"version and image", "service: {start: x}\ndependencies:\n  postgres.main:\n    version: 16\n    image: y\n", []string{"f:5: use either"}},
+		{"unknown kind", "service: {start: x}\ndependencies:\n  oracle.main: {version: 1}\n", []string{`f:3: invalid dependency "oracle.main"`}},
+		{"misspelled setup key", "service: {start: x}\ndependencies:\n  postgres.main:\n    version: 16\n    setup:\n      - sq: a\n", []string{`f:6: unknown key "sq", did you mean "sql"?`}},
+		{"empty setup step", "service: {start: x}\ndependencies:\n  postgres.main:\n    version: 16\n    setup: ['']\n", []string{"f:5: setup step 1 has to be"}},
+		{"variable of a missing dependency", "service:\n  start: x\n  env: {A: '{{ postgres.main.url }}'}\n", []string{`f:3: unknown variable "postgres.main.url"`}},
 		{"unknown variable", "service:\n  start: x\n  env:\n    A: ok\n    B: '{{ service.prt }}'\n", []string{`f:5: unknown variable "service.prt", did you mean "service.port"?`}},
 	}
 	for _, tt := range tests {

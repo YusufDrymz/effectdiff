@@ -1,0 +1,12 @@
+service:
+  build: go build -o bin/example .
+  start: ./bin/example
+  ready: /healthz
+  env:
+    DATABASE_URL: "{{ postgres.main.url }}"
+
+dependencies:
+  postgres.main:
+    version: 17
+    setup:
+      - sql: schema.sql

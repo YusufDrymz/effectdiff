@@ -21,6 +21,7 @@ type Spec struct {
 	Dir     string // checkout, relative paths in the config start here
 	LogDir  string
 	Service config.Service
+	Vars    map[string]string // addresses of the dependencies
 }
 
 // Instance is a running service that answered its readiness check.
@@ -49,8 +50,19 @@ func (e *LogError) Error() string {
 	return e.Msg + "\n\n    " + strings.ReplaceAll(e.Log, "\n", "\n    ") + "\n"
 }
 
-// Start builds and starts the service and waits until it is ready. Whatever it
-// creates is registered in reg, also when it fails.
+// Build runs the build step. Whatever it creates is registered in reg.
+func Build(ctx context.Context, reg *cleanup.Registry, spec Spec) error {
+	if spec.Service.Dockerfile != "" {
+		return buildImage(ctx, reg, spec)
+	}
+	if spec.Service.Build == "" {
+		return nil
+	}
+	return Command{Title: "build", Line: spec.Service.Build, Dir: spec.Dir, Log: spec.logFile("build")}.Run(ctx, reg)
+}
+
+// Start starts the service and waits until it is ready. Whatever it creates is
+// registered in reg, also when it fails.
 func Start(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Instance, error) {
 	if spec.Service.Dockerfile != "" {
 		return startContainer(ctx, reg, spec)
@@ -58,26 +70,37 @@ func Start(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Instance, er
 	return startCommand(ctx, reg, spec)
 }
 
+// Command is a shell command that is expected to end.
+type Command struct {
+	Title string // used in errors
+	Line  string
+	Dir   string
+	Env   []string // added to the environment
+	Log   string
+}
+
+// Run fails with a LogError when the command does.
+func (c Command) Run(ctx context.Context, reg *cleanup.Registry) error {
+	p, err := startProcess(reg, process{line: c.Line, dir: c.Dir, env: append(os.Environ(), c.Env...), log: c.Log})
+	if err != nil {
+		return err
+	}
+	if err := p.wait(ctx, reg); err != nil {
+		return err
+	}
+	if p.err != nil {
+		return &LogError{fmt.Sprintf("%s failed: %v", c.Title, p.err), tail(p.log)}
+	}
+	return nil
+}
+
 func startCommand(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Instance, error) {
 	svc := spec.Service
-	if svc.Build != "" {
-		p, err := startProcess(reg, process{line: svc.Build, dir: spec.Dir, env: os.Environ(), log: spec.logFile("build")})
-		if err != nil {
-			return nil, err
-		}
-		if err := p.wait(ctx, reg); err != nil {
-			return nil, err
-		}
-		if p.err != nil {
-			return nil, &LogError{fmt.Sprintf("build failed: %v", p.err), tail(p.log)}
-		}
-	}
-
 	port, err := freePort()
 	if err != nil {
 		return nil, err
 	}
-	vars := map[string]string{config.PortVar: strconv.Itoa(port)}
+	vars := spec.vars(port)
 	line, err := config.Expand(svc.Start, vars)
 	if err != nil {
 		return nil, err
@@ -113,6 +136,13 @@ func startCommand(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Insta
 
 func (s Spec) logFile(step string) string {
 	return s.LogDir + string(os.PathSeparator) + s.Name + "-" + step + ".log"
+}
+
+// Env returns the variables of the service for commands that run before it, such
+// as migrations. It has no port yet.
+func (s Spec) Env(vars map[string]string) ([]string, error) {
+	s.Vars = vars
+	return serviceEnv(s.Service.Env, s.vars(0))
 }
 
 // serviceEnv returns PORT and the configured variables. PORT comes first so the

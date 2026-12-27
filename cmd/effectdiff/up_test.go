@@ -83,8 +83,8 @@ func (p project) commit() {
 	p.git("commit", "-q", "-m", "change")
 }
 
-func (p project) command() (*exec.Cmd, *bytes.Buffer) {
-	cmd := exec.Command(os.Args[0], "up")
+func (p project) command(args ...string) (*exec.Cmd, *bytes.Buffer) {
+	cmd := exec.Command(os.Args[0], append([]string{"up"}, args...)...)
 	cmd.Dir = p.dir
 	cmd.Env = append(os.Environ(), mainEnv+"=1", "TMPDIR="+p.tmp)
 	var stderr bytes.Buffer

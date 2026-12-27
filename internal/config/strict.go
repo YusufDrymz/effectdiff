@@ -20,7 +20,19 @@ func (e *Error) Error() string { return fmt.Sprintf("%s:%d: %s", e.File, e.Line,
 
 // unknownKeys compares the keys in node with the yaml tags of t.
 func unknownKeys(file string, node *yaml.Node, t reflect.Type) []error {
-	if node.Kind != yaml.MappingNode || t.Kind() != reflect.Struct {
+	var errs []error
+	switch {
+	case node.Kind == yaml.SequenceNode && t.Kind() == reflect.Slice:
+		for _, item := range node.Content {
+			errs = append(errs, unknownKeys(file, item, t.Elem())...)
+		}
+		return errs
+	case node.Kind == yaml.MappingNode && t.Kind() == reflect.Map:
+		for i := 1; i < len(node.Content); i += 2 {
+			errs = append(errs, unknownKeys(file, node.Content[i], t.Elem())...)
+		}
+		return errs
+	case node.Kind != yaml.MappingNode || t.Kind() != reflect.Struct:
 		return nil
 	}
 	fields := map[string]reflect.Type{}
@@ -30,7 +42,6 @@ func unknownKeys(file string, node *yaml.Node, t reflect.Type) []error {
 		fields[name] = f.Type
 		names = append(names, name)
 	}
-	var errs []error
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key, value := node.Content[i], node.Content[i+1]
 		if ft, ok := fields[key.Value]; ok {

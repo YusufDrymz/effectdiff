@@ -23,7 +23,8 @@ const defaultReadyTimeout = time.Minute
 
 // Config is the content of effectdiff.yaml.
 type Config struct {
-	Service Service `yaml:"service"`
+	Service      Service               `yaml:"service"`
+	Dependencies map[string]Dependency `yaml:"dependencies"`
 }
 
 // Service describes how one version of the service is built and started.
@@ -68,7 +69,8 @@ func parse(file string, data []byte) (*Config, error) {
 	if err := root.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
-	if errs := cfg.Service.check(file, root); len(errs) > 0 {
+	errs := cfg.checkDependencies(file, root)
+	if errs = append(errs, cfg.Service.check(file, root, cfg.variables())...); len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	if cfg.Service.ReadyTimeout == 0 {
@@ -77,7 +79,7 @@ func parse(file string, data []byte) (*Config, error) {
 	return &cfg, nil
 }
 
-func (s *Service) check(file string, root *yaml.Node) []error {
+func (s *Service) check(file string, root *yaml.Node, known map[string]string) []error {
 	var errs []error
 	fail := func(msg string, path ...string) {
 		errs = append(errs, &Error{file, lineOf(root, append([]string{"service"}, path...)...), msg})
@@ -103,7 +105,6 @@ func (s *Service) check(file string, root *yaml.Node) []error {
 		fail(`ready_timeout must be at least 1s`, "ready_timeout")
 	}
 
-	known := map[string]string{PortVar: ""}
 	if _, err := Expand(s.Start, known); err != nil {
 		fail(err.Error(), "start")
 	}
