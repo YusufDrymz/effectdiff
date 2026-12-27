@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/cleanup"
+	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/driver"
+	"github.com/YusufDrymz/effectdiff/internal/observe"
+	"github.com/YusufDrymz/effectdiff/internal/scenario"
+	"github.com/YusufDrymz/effectdiff/internal/source"
+)
+
+func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("effectdiff trace", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	file := fs.String("config", config.DefaultFile, "config `file`")
+	ref := fs.String("ref", "", "`ref` to run (default: the working tree, uncommitted changes included)")
+	fs.Usage = func() {
+		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff trace [flags] [scenario file...]\n\nWithout files it runs the scenarios of the config.")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(*file)
+	if err != nil {
+		return err
+	}
+	dir, patterns := filepath.Dir(*file), cfg.Scenarios
+	if fs.NArg() > 0 {
+		dir, patterns = ".", fs.Args()
+	}
+	if len(patterns) == 0 {
+		return fmt.Errorf(`no scenarios, add "scenarios:" to %s or name a file`, *file)
+	}
+	scenarios, err := scenario.Load(dir, patterns)
+	if err != nil {
+		return err
+	}
+	err = withRun(func(reg *cleanup.Registry, runID, workDir string) error {
+		opts := source.Options{Dir: filepath.Dir(*file), Head: *ref, WorkDir: workDir}
+		return trace(ctx, reg, cfg, runID, opts, scenarios, stdout, stderr)
+	})
+	if ctx.Err() != nil {
+		return errors.New("interrupted")
+	}
+	return err
+}
+
+func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID string, opts source.Options, scenarios []*scenario.Scenario, stdout, stderr io.Writer) error {
+	tree, err := source.Head(ctx, reg, opts)
+	if err != nil {
+		return err
+	}
+	if err := pullImages(ctx, cfg, stderr); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stderr, "starting %s...\n", describe(tree))
+	v := newVersion("head", tree, runID, cfg, opts.WorkDir, stderr)
+	defer v.close()
+	events := &observe.Collector{Busy: v.busy}
+	v.onQuery = events.AddQuery
+	if err := startAll(ctx, reg, cfg, []*version{v}); err != nil {
+		return err
+	}
+
+	d := driver.Driver{URL: v.inst.URL, Collector: events, Quiet: cfg.Settle.Quiet, Limit: cfg.Settle.Limit}
+	results, err := d.Run(ctx, scenarios)
+	if err != nil {
+		return err
+	}
+	stopped := 0
+	for _, r := range results {
+		printResult(stdout, r)
+		if r.Stopped != "" {
+			stopped++
+		}
+	}
+	if other := events.Events(observe.NoStep); len(other) > 0 {
+		_, _ = fmt.Fprintln(stdout, "outside of any request")
+		printEvents(stdout, other)
+	}
+	select {
+	case <-v.inst.Done():
+		return v.inst.Err()
+	default:
+	}
+	if stopped > 0 {
+		return fmt.Errorf("%d of %d scenarios did not run to the end", stopped, len(results))
+	}
+	return nil
+}
+
+func printResult(w io.Writer, r driver.Result) {
+	_, _ = fmt.Fprintln(w, r.Scenario.Name)
+	for i, s := range r.Steps {
+		answer := fmt.Sprint(s.Response.Status)
+		if s.Response.Err != nil {
+			answer = "no answer"
+		}
+		_, _ = fmt.Fprintf(w, "  %d. %s -> %s (%s)\n", i+1, s.Request, answer, s.Response.Duration.Round(100*time.Microsecond))
+		printEvents(w, s.Events)
+		if s.Unsettled {
+			_, _ = fmt.Fprintln(w, "       still busy when the next request was sent, raise settle.limit if that is expected")
+		}
+	}
+	if r.Stopped != "" {
+		_, _ = fmt.Fprintf(w, "  stopped: %s\n", r.Stopped)
+	}
+	_, _ = fmt.Fprintln(w)
+}
+
+// printEvents folds repeated statements into one line.
+func printEvents(w io.Writer, events []observe.Event) {
+	for i := 0; i < len(events); {
+		line := eventText(events[i])
+		n := 1
+		for i+n < len(events) && eventText(events[i+n]) == line {
+			n++
+		}
+		if n > 1 {
+			line = fmt.Sprintf("%s  (%d times)", line, n)
+		}
+		_, _ = fmt.Fprintln(w, "       "+line)
+		i += n
+	}
+}
+
+func eventText(e observe.Event) string {
+	text := queryText(*e.Query)
+	if e.Late {
+		text = "after the response: " + text
+	}
+	return text
+}

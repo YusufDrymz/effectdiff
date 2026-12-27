@@ -5,7 +5,8 @@ Git shows what changed in the code. effectdiff shows what changed in the behavio
 It runs the old and the new version of a service with the same requests and compares
 the responses, the SQL they run, the rows they write and the calls they make.
 
-Early development. What works today is starting both versions side by side:
+Early development. What works today is starting both versions side by side, and
+[tracing](#scenarios) what each request does. The comparison itself is not there yet.
 
 ```yaml
 # effectdiff.yaml
@@ -57,7 +58,67 @@ head      290µs  SELECT array_agg(sku ORDER BY id) FROM items WHERE order_id = 
 The proxy does not encrypt, so a client that insists on TLS (`sslmode=require`) cannot
 connect. The provided URL has `sslmode=disable`.
 
-Both examples are in [examples](examples).
+## Scenarios
+
+A scenario is a list of requests that build on each other:
+
+```yaml
+# scenarios/order.yaml
+name: place an order
+steps:
+  - request: POST /login
+    save: { token: $.token }
+
+  - request: POST /orders
+    headers: { Authorization: "Bearer {{ token }}" }
+    body: { items: [SKU-A, SKU-B] }
+    save: { order: $.id }
+
+  - request: GET /orders?after={{ order }}
+```
+
+`effectdiff trace` runs the scenarios against your working tree and shows what every
+request did, including the work that goes on after the response:
+
+```console
+$ effectdiff trace
+place an order
+  1. POST /login -> 200 (1.1ms)
+  2. POST /orders -> 201 (12.5ms)
+       begin  -> BEGIN
+       INSERT INTO orders DEFAULT VALUES RETURNING id  -> INSERT 0 1
+       INSERT INTO items (order_id, sku) SELECT $1, unnest($2::text[])  -> INSERT 0 2
+       commit  -> COMMIT
+       after the response: INSERT INTO audit (order_id) VALUES ($1)  -> INSERT 0 1
+  3. GET /orders?after=4 -> 200 (3.2ms)
+       SELECT o.id, array_agg(i.sku ORDER BY i.id) FROM orders o JOIN ...  -> SELECT 4
+```
+
+| Key of a step | Meaning |
+|---|---|
+| `request` | Method and path. Redirects are not followed |
+| `headers` | Request headers |
+| `body` | Sent as JSON. `"{{ id }}"` alone keeps the type, so a number stays a number |
+| `form`, `files` | Form fields and uploads, paths are relative to the scenario file |
+| `graphql` | `query`, `variables` and `operation` |
+| `text` | Sent as it is |
+| `save` | Variables for later steps: `$.data[0].id` or `header Location` |
+
+Cookies are kept within a scenario. All scenarios share one database, in the order they
+are listed in the config:
+
+```yaml
+scenarios:
+  - scenarios/*.yaml
+```
+
+Requests are sent one at a time, so a query belongs to the request during which it
+started. A step is over once no query is running, no transaction is open and nothing
+happened for 50 ms, or after 2 s. `settle: { quiet: 100ms, limit: 5s }` changes that.
+Work that starts later than that is assigned to the wrong request or to none.
+
+There are JSON Schemas for both files in [schema](schema), and complete projects in
+[examples](examples).
 
 ## Config
 

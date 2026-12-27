@@ -10,3 +10,6 @@ dependencies:
     version: 17
     setup:
       - sql: schema.sql
+
+scenarios:
+  - scenarios/*.yaml

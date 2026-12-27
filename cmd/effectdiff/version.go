@@ -17,17 +17,31 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/docker"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
+	"github.com/YusufDrymz/effectdiff/internal/source"
 )
 
 // version is one side of the comparison with everything that belongs to it.
 type version struct {
 	spec    runtime.Spec
-	onQuery func(pgwire.Query)
+	onQuery func(source string, q pgwire.Query)
 	onError func(error)
 
 	databases []*database.Postgres
+	proxies   []*pgwire.Proxy
 	closers   []func()
 	inst      *runtime.Instance
+}
+
+func newVersion(name string, tree source.Tree, runID string, cfg *config.Config, workDir string, stderr io.Writer) *version {
+	return &version{
+		spec:    runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
+		onError: func(err error) { _, _ = fmt.Fprintf(stderr, "warning: %s: %v\n", name, err) },
+	}
+}
+
+// busy reports whether a dependency is still working for the service.
+func (v *version) busy() bool {
+	return slices.ContainsFunc(v.proxies, (*pgwire.Proxy).Busy)
 }
 
 func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {
@@ -99,8 +113,9 @@ func (v *version) observe(ctx context.Context, db *database.Postgres) (string, e
 	if err != nil {
 		return "", err
 	}
-	p := &pgwire.Proxy{Upstream: db.Addr(), OnQuery: v.onQuery, OnError: v.onError}
+	p := &pgwire.Proxy{Upstream: db.Addr(), OnQuery: func(q pgwire.Query) { v.onQuery(db.Key(), q) }, OnError: v.onError}
 	go p.Serve(l)
+	v.proxies = append(v.proxies, p)
 	v.closers = append(v.closers, func() {
 		_ = l.Close()
 		p.Close()
@@ -136,6 +151,11 @@ func (p *printer) query(version string, q pgwire.Query) {
 	if !p.queries {
 		return
 	}
+	p.printf("%s  %8s  %s\n", version, q.Duration.Round(10*time.Microsecond), queryText(q))
+}
+
+// queryText shows a statement on one line, with its result.
+func queryText(q pgwire.Query) string {
 	result := strings.Join(q.Tags, ", ")
 	switch {
 	case q.Aborted:
@@ -143,5 +163,5 @@ func (p *printer) query(version string, q pgwire.Query) {
 	case q.Code != "":
 		result = "error " + q.Code + ": " + q.Message
 	}
-	p.printf("%s  %8s  %s  -> %s\n", version, q.Duration.Round(10*time.Microsecond), strings.Join(strings.Fields(q.SQL), " "), result)
+	return strings.Join(strings.Fields(q.SQL), " ") + "  -> " + result
 }

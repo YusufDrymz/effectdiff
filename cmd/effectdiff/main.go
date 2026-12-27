@@ -29,6 +29,7 @@ Usage:
   effectdiff <command> [flags]
 
 Commands:
+  trace     run the scenarios and show what every request does
   up        start the base and the head version side by side
   version   print the version
   help      show this help
@@ -57,6 +58,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	var err error
 	switch args[0] {
+	case "trace":
+		err = runTrace(ctx, args[1:], stdout, stderr)
 	case "up":
 		err = runUp(ctx, args[1:], stdout, stderr)
 	case "version", "--version":

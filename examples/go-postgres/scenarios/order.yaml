@@ -1,0 +1,11 @@
+name: place an order
+steps:
+  - request: POST /login
+    save: { token: $.token }
+
+  - request: POST /orders
+    headers: { Authorization: "Bearer {{ token }}" }
+    body: { items: [SKU-A, SKU-B] }
+    save: { order: $.id }
+
+  - request: GET /orders?after={{ order }}
