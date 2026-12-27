@@ -35,6 +35,7 @@ type Result struct {
 // Step is a request that was sent.
 type Step struct {
 	Request  string // with the variables replaced
+	Start    time.Time
 	Response Response
 	Events   []observe.Event
 	// Unsettled means the service was still busy when the next request went out.
@@ -96,7 +97,7 @@ func (d *Driver) scenario(ctx context.Context, s *scenario.Scenario) (Result, er
 		if err != nil {
 			return result, err
 		}
-		step := Step{Request: req.Method + " " + req.URL.RequestURI(), index: d.Collector.Begin()}
+		step := Step{Request: req.Method + " " + req.URL.RequestURI(), index: d.Collector.Begin(), Start: time.Now()}
 		step.Response = send(client, req)
 		d.Collector.Responded()
 		settled, err := d.Collector.Settle(ctx, d.Quiet, d.Limit)

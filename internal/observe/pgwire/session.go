@@ -1,6 +1,7 @@
 package pgwire
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -109,6 +110,7 @@ func (s *session) client(typ byte, body []byte, truncated bool) {
 			p.stmt = &statement{} // the server will reject this Bind
 		}
 		p.params = bindParams(&r, p.stmt.oids)
+		p.formats = readFormats(&r)
 		o := s.push(&op{kind: opBind, stmt: p.stmt, portal: p, undo: set(s.portals, name, p)})
 		p.seq = o.seq
 	case 'D':
@@ -145,7 +147,7 @@ func (s *session) client(typ byte, body []byte, truncated bool) {
 	}
 }
 
-func keepServer(typ byte) bool { return strings.IndexByte("CEZt", typ) >= 0 }
+func keepServer(typ byte) bool { return strings.IndexByte("CDEZTt", typ) >= 0 }
 
 // server handles a message from the server. It has to run before the message is
 // forwarded, so that a query is recorded by the time the client sees the result.
@@ -184,9 +186,22 @@ func (s *session) server(typ byte, body []byte, _ bool) {
 			front.stmt.oids = oids
 		}
 	case 'T', 'n':
+		if typ == 'T' {
+			if front.stmt == nil { // a simple query has no statement of its own
+				front.stmt = &statement{sql: front.query.SQL, truncated: front.query.Truncated}
+			}
+			front.stmt.columns = rowTypes(body)
+		}
 		s.popIf(opDescribe)
 	case 'D':
 		front.query.Rows++
+		if front.stmt != nil && len(front.query.Returned) < maxReturned && returning.MatchString(front.stmt.sql) {
+			var formats []int16
+			if front.portal != nil {
+				formats = front.portal.formats
+			}
+			front.query.Returned = append(front.query.Returned, returnedRow(body, front.stmt.columns, formats)...)
+		}
 	case 'G', 'W':
 		s.startCopyIn()
 	case 'C':
@@ -202,6 +217,8 @@ func (s *session) server(typ byte, body []byte, _ bool) {
 		s.fail(front, &r)
 	}
 }
+
+var returning = regexp.MustCompile(`(?i)\breturning\b`)
 
 func (s *session) popIf(kind opKind) {
 	if s.queue[0].kind == kind {
