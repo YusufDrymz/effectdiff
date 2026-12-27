@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,7 +37,11 @@ type Proxy struct {
 	next   int
 	closed bool
 	wg     sync.WaitGroup
+	busy   atomic.Int64
 }
+
+// Busy reports whether a statement is running or a transaction is open.
+func (p *Proxy) Busy() bool { return p.busy.Load() > 0 }
 
 // Serve accepts connections until l is closed.
 func (p *Proxy) Serve(l net.Listener) {
@@ -126,7 +131,7 @@ func (p *Proxy) handle(client net.Conn, id int) error {
 		return nil
 	}
 
-	s := newSession(id, p.OnQuery)
+	s := newSession(id, p.OnQuery, &p.busy)
 	defer s.close()
 	var (
 		once  sync.Once

@@ -101,6 +101,9 @@ func (p *Postgres) failed(ctx context.Context, what string) error {
 	return &runtime.LogError{Msg: p.spec.Key + " " + what, Log: strings.TrimSpace(out)}
 }
 
+// Key is the name of the dependency in the config.
+func (p *Postgres) Key() string { return p.spec.Key }
+
 // Addr is where the server listens, without the proxy.
 func (p *Postgres) Addr() string { return p.addr }
 

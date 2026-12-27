@@ -33,56 +33,95 @@ type Tree struct {
 // Prepare checks out base and head. Base is the commit where head branched off,
 // so changes that landed on the base branch later do not show up as differences.
 func Prepare(ctx context.Context, reg *cleanup.Registry, opts Options) (base, head Tree, err error) {
-	g := git{dir: opts.Dir}
-	root, err := g.run(ctx, "rev-parse", "--show-toplevel")
+	c, err := open(ctx, reg, opts)
 	if err != nil {
 		return base, head, err
 	}
-	prefix, err := g.run(ctx, "rev-parse", "--show-prefix")
+	tip, err := c.tip(ctx)
 	if err != nil {
-		return base, head, err
-	}
-	g.dir = root
-
-	tip := opts.Head
-	if tip == "" {
-		tip = "HEAD"
-	}
-	if head.Commit, err = g.commit(ctx, tip); err != nil {
 		return base, head, err
 	}
 	baseRef := opts.Base
 	if baseRef == "" {
-		if baseRef, err = g.defaultBranch(ctx); err != nil {
+		if baseRef, err = c.git.defaultBranch(ctx); err != nil {
 			return base, head, err
 		}
 	}
-	if base.Commit, err = g.mergeBase(ctx, baseRef, head.Commit); err != nil {
+	if base.Commit, err = c.git.mergeBase(ctx, baseRef, tip); err != nil {
 		return base, head, err
 	}
-	if opts.Head == "" {
-		if head.Commit, head.Uncommitted, err = g.snapshot(ctx, head.Commit, opts.WorkDir); err != nil {
-			return base, head, fmt.Errorf("snapshot the working tree: %w", err)
-		}
+	if err := c.checkOut(ctx, "base", &base); err != nil {
+		return base, head, err
 	}
+	head, err = c.head(ctx, tip)
+	return base, head, err
+}
 
-	for _, t := range []struct {
-		name string
-		tree *Tree
-	}{{"base", &base}, {"head", &head}} {
-		path := filepath.Join(opts.WorkDir, t.name)
-		if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Worktree, Name: path, Repo: root}); err != nil {
-			return base, head, err
-		}
-		if _, err := g.run(ctx, "worktree", "add", "--quiet", "--detach", path, t.tree.Commit); err != nil {
-			return base, head, err
-		}
-		t.tree.Dir = filepath.Join(path, filepath.FromSlash(prefix))
-		if _, err := os.Stat(t.tree.Dir); err != nil {
-			return base, head, fmt.Errorf("%s (%.10s) has no directory %q", t.name, t.tree.Commit, prefix)
+// Head checks out only the version with the change.
+func Head(ctx context.Context, reg *cleanup.Registry, opts Options) (Tree, error) {
+	c, err := open(ctx, reg, opts)
+	if err != nil {
+		return Tree{}, err
+	}
+	tip, err := c.tip(ctx)
+	if err != nil {
+		return Tree{}, err
+	}
+	return c.head(ctx, tip)
+}
+
+type checkout struct {
+	git    git // in the root of the repository
+	prefix string
+	reg    *cleanup.Registry
+	opts   Options
+}
+
+func open(ctx context.Context, reg *cleanup.Registry, opts Options) (*checkout, error) {
+	g := git{dir: opts.Dir}
+	root, err := g.run(ctx, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := g.run(ctx, "rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, err
+	}
+	return &checkout{git: git{dir: root}, prefix: prefix, reg: reg, opts: opts}, nil
+}
+
+func (c *checkout) tip(ctx context.Context) (string, error) {
+	if c.opts.Head == "" {
+		return c.git.commit(ctx, "HEAD")
+	}
+	return c.git.commit(ctx, c.opts.Head)
+}
+
+func (c *checkout) head(ctx context.Context, tip string) (Tree, error) {
+	t := Tree{Commit: tip}
+	if c.opts.Head == "" {
+		var err error
+		if t.Commit, t.Uncommitted, err = c.git.snapshot(ctx, tip, c.opts.WorkDir); err != nil {
+			return t, fmt.Errorf("snapshot the working tree: %w", err)
 		}
 	}
-	return base, head, nil
+	err := c.checkOut(ctx, "head", &t)
+	return t, err
+}
+
+func (c *checkout) checkOut(ctx context.Context, name string, t *Tree) error {
+	path := filepath.Join(c.opts.WorkDir, name)
+	if _, err := c.reg.Add(cleanup.Resource{Kind: cleanup.Worktree, Name: path, Repo: c.git.dir}); err != nil {
+		return err
+	}
+	if _, err := c.git.run(ctx, "worktree", "add", "--quiet", "--detach", path, t.Commit); err != nil {
+		return err
+	}
+	t.Dir = filepath.Join(path, filepath.FromSlash(c.prefix))
+	if _, err := os.Stat(t.Dir); err != nil {
+		return fmt.Errorf("%s (%.10s) has no directory %q", name, t.Commit, c.prefix)
+	}
+	return nil
 }
 
 type git struct {

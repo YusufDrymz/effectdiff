@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -68,7 +69,8 @@ func join(m [][]byte) (out []byte) {
 func play(t testing.TB, chunk int, steps []step) []Query {
 	t.Helper()
 	var got []Query
-	ses := newSession(1, func(q Query) { got = append(got, q) })
+	var busy atomic.Int64
+	ses := newSession(1, func(q Query) { got = append(got, q) }, &busy)
 	ses.now = func() time.Time { return time.Time{} }
 	client := &framer{keep: keepClient, handle: ses.client}
 	server := &framer{keep: keepServer, handle: ses.server}
@@ -86,6 +88,9 @@ func play(t testing.TB, chunk int, steps []step) []Query {
 		}
 	}
 	ses.close()
+	if n := busy.Load(); n != 0 {
+		t.Errorf("still busy after the connection ended: %d", n)
+	}
 	return got
 }
 

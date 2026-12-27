@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,6 +39,8 @@ type session struct {
 	conn int
 	now  func() time.Time
 	emit func(Query)
+	busy *atomic.Int64 // counts the connections of the proxy with open work
+	mine bool          // whether this one is counted
 
 	statements map[string]*statement
 	portals    map[string]*portal
@@ -49,10 +52,22 @@ type session struct {
 	tx         int
 }
 
-func newSession(conn int, emit func(Query)) *session {
+func newSession(conn int, emit func(Query), busy *atomic.Int64) *session {
 	return &session{
-		conn: conn, now: time.Now, emit: emit,
+		conn: conn, now: time.Now, emit: emit, busy: busy,
 		statements: map[string]*statement{}, portals: map[string]*portal{},
+	}
+}
+
+// count tells the proxy whether a statement is running or a transaction is open.
+func (s *session) count() {
+	if working := len(s.queue) > 0 || s.inTx; working != s.mine {
+		s.mine = working
+		if working {
+			s.busy.Add(1)
+		} else {
+			s.busy.Add(-1)
+		}
 	}
 }
 
@@ -71,6 +86,7 @@ func keepClient(typ byte) bool { return strings.IndexByte("QPBDEC", typ) >= 0 }
 func (s *session) client(typ byte, body []byte, truncated bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.count()
 	r := reader{b: body, ok: true}
 	switch typ {
 	case 'Q':
@@ -136,6 +152,7 @@ func keepServer(typ byte) bool { return strings.IndexByte("CEZt", typ) >= 0 }
 func (s *session) server(typ byte, body []byte, _ bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.count()
 	r := reader{b: body, ok: true}
 
 	if typ == 'Z' {
@@ -366,11 +383,12 @@ func (s *session) finish(o *op) {
 func (s *session) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.count()
 	for _, o := range s.queue {
 		if o.kind == opSimple || o.kind == opExecute && !s.failed {
 			o.query.Aborted = true
 			s.finish(o)
 		}
 	}
-	s.queue = nil
+	s.queue, s.inTx = nil, false
 }
