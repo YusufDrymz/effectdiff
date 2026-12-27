@@ -103,10 +103,14 @@ func Start(ctx context.Context, reg *cleanup.Registry, c Container) error {
 	return err
 }
 
-// Pull fetches an image unless it is already there.
-func Pull(ctx context.Context, image string) error {
+// Pull fetches an image unless it is already there. started is called before a
+// download, which can take a while.
+func Pull(ctx context.Context, image string, started func()) error {
 	if _, err := Run(ctx, "image", "inspect", image); err == nil {
 		return nil
+	}
+	if started != nil {
+		started()
 	}
 	_, err := Run(ctx, "pull", "--quiet", image)
 	return err

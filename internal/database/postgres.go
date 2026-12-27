@@ -49,7 +49,7 @@ type Postgres struct {
 func StartPostgres(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Postgres, error) {
 	p := &Postgres{spec: spec, container: "effectdiff-" + spec.RunID + "-" + spec.Version + "-" + strings.ReplaceAll(spec.Key, ".", "-")}
 	image := spec.Dependency.PostgresImage()
-	if err := docker.Pull(ctx, image); err != nil {
+	if err := docker.Pull(ctx, image, nil); err != nil {
 		return nil, err
 	}
 	err := docker.Start(ctx, reg, docker.Container{

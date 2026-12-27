@@ -13,6 +13,7 @@ import (
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/docker"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -81,6 +82,12 @@ func compareUp(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, r
 	}
 	if base.Commit == head.Commit {
 		_, _ = fmt.Fprintln(stderr, "note: base and head are the same commit")
+	}
+	for _, dep := range cfg.Dependencies {
+		image := dep.PostgresImage()
+		if err := docker.Pull(ctx, image, func() { _, _ = fmt.Fprintf(stderr, "pulling %s...\n", image) }); err != nil {
+			return err
+		}
 	}
 	_, _ = fmt.Fprintln(stderr, "starting base and head...")
 
