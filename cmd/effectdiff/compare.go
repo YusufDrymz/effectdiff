@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/compare"
@@ -26,7 +27,7 @@ type report struct {
 	Scenarios int               `json:"scenarios"`
 	Requests  int               `json:"requests"`
 	Findings  []finding.Finding `json:"findings"`
-	// Unstable differences did not show up again when head ran a second time.
+	// Unstable differences did not show up in every run.
 	Unstable []finding.Finding `json:"unstable"`
 	Warnings []string          `json:"warnings"`
 }
@@ -140,11 +141,22 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		return r, nil
 	}
 	_, _ = fmt.Fprintln(c.stderr, "confirming the differences...")
-	second, err := c.execute(ctx, c.version("head-2", head, h))
+	// Two runs of base can agree by chance, so it runs once more as well.
+	more, err := c.execute(ctx, c.version("head-2", head, h), c.version("base-3", base, first))
 	if err != nil {
 		return nil, err
 	}
-	sure, unstable := compare.Confirm(found, compare.Compare(runs[0], runs[1], second[0]))
+	sure, unstable := compare.Confirm(found, compare.Compare(runs[0], more[1], more[0]), compare.Compare(more[1], runs[1], runs[2]))
+	if slices.ContainsFunc(sure, func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
+		_, _ = fmt.Fprintln(c.stderr, "the scenarios involve chance, running them more often...")
+		extra, err := c.execute(ctx, c.version("head-3", head, h), c.version("head-4", head, h), c.version("base-4", base, first), c.version("base-5", base, first))
+		if err != nil {
+			return nil, err
+		}
+		var dropped []finding.Finding
+		sure, dropped = compare.Confirm(sure, compare.Compare(runs[0], extra[2], extra[0]), compare.Compare(extra[3], extra[2], extra[1]))
+		unstable = append(unstable, dropped...)
+	}
 	r.Findings, r.Unstable = append(r.Findings, sure...), append(r.Unstable, unstable...)
 	return r, nil
 }
@@ -213,7 +225,7 @@ func (r *report) print(w io.Writer) error {
 		}
 	}
 	if len(r.Unstable) > 0 {
-		line("unstable, seen in only one of two runs of head")
+		line("unstable, not seen in every run")
 		list(r.Unstable)
 	}
 	for _, warning := range r.Warnings {

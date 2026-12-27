@@ -90,7 +90,11 @@ How it avoids false alarms, without guessing:
   may become order 5, as long as everything that referred to 4 now refers to 5.
 - Times are compared relative to the request or to the creation of the test data.
 - Writes of a transaction that was rolled back do not count.
-- A difference has to show up in a second run of head. Otherwise it is listed as unstable.
+- When there are differences, both versions run once more. What does not show up again is
+  listed as unstable. Scenarios that involve chance, such as a random pick, get four more runs.
+
+How well this works is measured: `make bench` applies 25 known regressions and 11 harmless
+refactorings to [a small shop](bench/shop), and CI fails when one is missed or raises an alarm.
 
 Not covered yet: calls to other services, effects of triggers, and results of queries that
 do not reach the response.

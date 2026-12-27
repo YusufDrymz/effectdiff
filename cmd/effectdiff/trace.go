@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
@@ -116,6 +117,10 @@ func printResult(w io.Writer, r driver.Result) {
 	}
 	if r.Stopped != "" {
 		_, _ = fmt.Fprintf(w, "  stopped: %s\n", r.Stopped)
+		if last := r.Steps[len(r.Steps)-1].Response; last.Err == nil {
+			body := []rune(strings.TrimSpace(string(last.Body)))
+			_, _ = fmt.Fprintf(w, "  the response was: %s\n", string(body[:min(len(body), 500)]))
+		}
 	}
 	_, _ = fmt.Fprintln(w)
 }

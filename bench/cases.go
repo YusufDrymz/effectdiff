@@ -1,0 +1,119 @@
+package main
+
+import "github.com/YusufDrymz/effectdiff/internal/finding"
+
+// change is an edit of shop/main.go.
+type change struct {
+	name     string
+	old, new string // old has to occur exactly once
+	// What has to be found, at which request. Empty for a harmless change.
+	step int
+	kind finding.Kind
+}
+
+const (
+	insertItem = `			if _, err := tx.Exec(ctx, "INSERT INTO order_items (order_id, product_id, qty) VALUES ($1, $2, $3)", id, i.Product, i.Qty); err != nil {
+				return err
+			}
+`
+	updateStock = `			if _, err := tx.Exec(ctx, "UPDATE products SET stock = stock - $1 WHERE id = $2", i.Qty, i.Product); err != nil {
+				return err
+			}
+`
+	itemsOfOrder = `(SELECT json_agg(json_build_object('product', i.product_id, 'qty', i.qty) ORDER BY i.id) FROM order_items i WHERE i.order_id = o.id)`
+	collectList  = `	return pgx.CollectRows(rows, pgx.RowToStructByPos[order])
+}
+
+func (s *shop) order(`
+)
+
+var regressions = []change{
+	{"optional field is always null", "description, price::float8", "NULL::text, price::float8", 1, finding.FieldNull},
+	{"field renamed", `json:"stock"`, `json:"in_stock"`, 1, finding.FieldMissing},
+	{"number became a string", `json:"price"`, `json:"price,string"`, 1, finding.FieldType},
+	{"quantity ignored in the total", "price * float64(i.Qty)", "price", 7, finding.Value},
+	{"created answers 200", "http.StatusCreated", "http.StatusOK", 7, finding.Status},
+	{"bad input is a server error", "errors.Is(err, errEmpty)", "false", 8, finding.Status},
+	{"login is not needed any more", `reply(w, http.StatusUnauthorized, map[string]string{"error": "log in first"})`, `next(w, r, session{customer: "?"})`, 4, finding.Succeeds},
+	{"handler crashes", "reply(w, http.StatusOK, o)", "_ = o\n\t\tpanic(http.ErrAbortHandler)", 11, finding.NoAnswer},
+	{"list is cut off", "ORDER BY o.number", "ORDER BY o.number LIMIT 3", 9, finding.ListLength},
+	{"one query per order", collectList, `	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[order])
+	for i := range list {
+		if err := s.db.QueryRow(ctx, "SELECT customer FROM orders WHERE id = $1", list[i].ID).Scan(&list[i].Customer); err != nil {
+			return nil, err
+		}
+	}
+	return list, err
+}
+
+func (s *shop) order(`, 9, finding.Repeated},
+	{"audit log is gone", `	go s.log(id, "created")
+`, "", 7, finding.WriteLost},
+	{"audit log names another order", `go s.log(id, "created")`, `go s.log("00000000-0000-4000-8000-000000000001", "created")`, 7, finding.Identity},
+	{"audit log is written twice", `go s.log(id, "created")`, `go s.log(id, "created"); go s.log(id, "created")`, 7, finding.WriteNew},
+	{"audit log has another action", `go s.log(id, "created")`, `go s.log(id, "create")`, 7, finding.WriteValue},
+	{"audit log fails", "INSERT INTO audit (order_id, action)", "INSERT INTO audit (order, action)", 7, finding.QueryError},
+	{"stock is not reduced", updateStock, "", 7, finding.WriteLost},
+	{"stock is reduced by one", `WHERE id = $2", i.Qty, i.Product)`, `WHERE id = $2", 1, i.Product)`, 7, finding.WriteValue},
+	{"update without a condition", `"UPDATE orders SET note = $1 WHERE id = $2"`, `"UPDATE orders SET note = $1 WHERE id = $2 OR true"`, 10, finding.WriteChanged},
+	{"order is rolled back", updateStock + `		}
+		return nil
+`, updateStock + `		}
+		_, err := tx.Exec(ctx, "ROLLBACK")
+		return err
+`, 7, finding.WriteLost},
+	{"delete only hides", "DELETE FROM orders WHERE id = $1", "UPDATE orders SET cancelled = true WHERE id = $1", 12, finding.WriteChanged},
+	{"session expires early", "time.Now().Add(time.Hour)", "time.Now().Add(time.Minute)", 6, finding.Value},
+	{"location header is gone", `	w.Header().Set("Location", "/orders/"+id)
+`, "", 7, finding.HeaderMissing},
+	{"cookie is readable by scripts", "HttpOnly: true, ", "", 5, finding.Header},
+	{"response may not be cached", "max-age=60", "no-store", 1, finding.Header},
+	{"broken random pick", "ORDER BY random() LIMIT 2", "ORDER BY random() LIMIT 0", 3, finding.ListLength},
+}
+
+var refactorings = []change{
+	{name: "sql is formatted", old: "SELECT id, name, description, price::float8, stock, created_at FROM products", new: "select id, name, description,  price::float8, stock, created_at /* all */ from products"},
+	{name: "subquery became a join", old: itemsOfOrder + `
+	FROM orders o`, new: `i.items FROM orders o LEFT JOIN LATERAL (SELECT json_agg(json_build_object('product', product_id, 'qty', qty) ORDER BY id) AS items FROM order_items WHERE order_id = o.id) i ON true`},
+	{name: "stock is updated first", old: insertItem + updateStock, new: updateStock + insertItem},
+	{name: "items are inserted in one go", old: insertItem + updateStock + `		}
+`, new: updateStock + `		}
+		var products, counts []int
+		for _, i := range items {
+			products, counts = append(products, i.Product), append(counts, i.Qty)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO order_items (order_id, product_id, qty) SELECT $1, * FROM unnest($2::int[], $3::int[])", id, products, counts); err != nil {
+			return err
+		}
+`},
+	{name: "id is made by the service", old: `"INSERT INTO orders (customer, total) VALUES ($1, $2) RETURNING id::text", customer, total)`, new: `"INSERT INTO orders (id, customer, total) VALUES (md5(random()::text)::uuid, $1, $2) RETURNING id::text", customer, total)`},
+	{name: "simple query protocol", old: `	db, err := pgxpool.NewWithConfig(`, new: `	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	db, err := pgxpool.NewWithConfig(`},
+	{name: "one connection", old: `	db, err := pgxpool.NewWithConfig(`, new: `	config.MaxConns = 1
+	db, err := pgxpool.NewWithConfig(`},
+	{name: "prices are read at once", old: `		for _, i := range items {
+			var price float64
+			if err := tx.QueryRow(ctx, "SELECT price::float8 FROM products WHERE id = $1", i.Product).Scan(&price); err != nil {
+				return err
+			}
+			total += price * float64(i.Qty)
+		}
+`, new: `		for _, i := range items {
+			total += 0 * float64(i.Qty)
+		}
+		var products, counts []int
+		for _, i := range items {
+			products, counts = append(products, i.Product), append(counts, i.Qty)
+		}
+		if err := tx.QueryRow(ctx, "SELECT sum(p.price * i.qty)::float8 FROM unnest($1::int[], $2::int[]) AS i (id, qty) JOIN products p USING (id)", products, counts).Scan(&total); err != nil {
+			return err
+		}
+`},
+	{name: "response from a map", old: "reply(w, http.StatusOK, p)", new: `reply(w, http.StatusOK, map[string]any{"stock": p.Stock, "price": p.Price, "name": p.Name, "id": p.ID, "description": p.Description, "created_at": p.CreatedAt})`},
+	{name: "audit log is slower", old: "time.Sleep(10 * time.Millisecond)", new: "time.Sleep(30 * time.Millisecond)"},
+	{name: "checks that the order exists first", old: `	_, err := s.db.Exec(r.Context(), "UPDATE orders`, new: `	var n int
+	if err := s.db.QueryRow(r.Context(), "SELECT count(*) FROM orders WHERE id = $1", r.PathValue("id")).Scan(&n); !check(w, err) {
+		return
+	}
+	_, err := s.db.Exec(r.Context(), "UPDATE orders`},
+}

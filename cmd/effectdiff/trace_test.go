@@ -50,7 +50,7 @@ func TestTraceStopsWithoutAValue(t *testing.T) {
 	p := newProject(t, commandConfig)
 	p.write("s.yaml", "steps:\n  - request: GET /greeting\n    save: {id: $.id}\n  - request: GET /{{ id }}\n")
 	stdout, stderr, code := p.trace("s.yaml")
-	if code != exitError || !strings.Contains(stdout, `stopped: cannot save "id"`) || !strings.Contains(stderr, "1 of 1 scenarios did not run to the end") {
+	if code != exitError || !strings.Contains(stdout, `stopped: cannot save "id"`) || !strings.Contains(stdout, `the response was: {"text":"goodbye"}`) || !strings.Contains(stderr, "1 of 1 scenarios did not run to the end") {
 		t.Errorf("exit code = %d\n%s\n%s", code, stdout, stderr)
 	}
 }

@@ -1,0 +1,21 @@
+name: shopping
+steps:
+  - request: GET /products
+  - request: GET /products/2
+  - request: GET /recommendation
+  - request: POST /orders
+    body: { items: [{ product: 1, qty: 1 }] }
+  - request: POST /login
+    body: { customer: ada }
+  - request: GET /me
+  - request: POST /orders
+    body: { items: [{ product: 1, qty: 2 }, { product: 3, qty: 4 }] }
+    save: { order: $.id }
+  - request: POST /orders
+    body: { items: [] }
+  - request: GET /orders
+  - request: PATCH /orders/{{ order }}
+    body: { note: "leave at the door" }
+  - request: GET /orders/{{ order }}
+  - request: DELETE /orders/{{ order }}
+  - request: GET /orders/{{ order }}

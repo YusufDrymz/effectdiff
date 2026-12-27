@@ -1,0 +1,15 @@
+service:
+  build: go build -o bin/shop .
+  start: ./bin/shop
+  ready: /healthz
+  env:
+    DATABASE_URL: "{{ postgres.main.url }}"
+
+dependencies:
+  postgres.main:
+    version: 17-alpine
+    setup:
+      - sql: schema.sql
+
+scenarios:
+  - scenario.yaml
