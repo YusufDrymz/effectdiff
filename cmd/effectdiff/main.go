@@ -2,14 +2,18 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/YusufDrymz/effectdiff/internal/buildinfo"
+	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 )
 
 // Exit code 1 is reserved for "differences found", so CI can tell a behaviour
@@ -25,15 +29,27 @@ Usage:
   effectdiff <command> [flags]
 
 Commands:
+  up        start the base and the head version side by side
   version   print the version
   help      show this help
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	if len(os.Args) == 2 && os.Args[1] == cleanup.WatchdogArg {
+		if err := cleanup.Watch(os.Stdin); err != nil {
+			os.Exit(exitError)
+		}
+		return
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	// The first signal starts an orderly shutdown, a second one ends the process
+	// right away and leaves the rest to the watchdog.
+	context.AfterFunc(ctx, stop)
+	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprint(stderr, usage)
 		return exitError
@@ -41,6 +57,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	var err error
 	switch args[0] {
+	case "up":
+		err = runUp(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
 		err = runVersion(args[1:], stdout, stderr)
 	case "help", "-h", "--help":

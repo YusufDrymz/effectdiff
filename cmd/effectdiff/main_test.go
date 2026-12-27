@@ -27,7 +27,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := run(tt.args, &stdout, &stderr); code != tt.wantCode {
+			if code := run(t.Context(), tt.args, &stdout, &stderr); code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
 			}
 			if !strings.Contains(stdout.String(), tt.wantStdout) {
@@ -42,7 +42,7 @@ func TestRun(t *testing.T) {
 
 func TestVersionJSON(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"version", "--json"}, &stdout, &stderr); code != exitOK {
+	if code := run(t.Context(), []string{"version", "--json"}, &stdout, &stderr); code != exitOK {
 		t.Fatalf("exit code = %d, stderr = %q", code, stderr.String())
 	}
 	var got map[string]any

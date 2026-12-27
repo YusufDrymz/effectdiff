@@ -29,6 +29,9 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test -race ./...
+        env:
+          # The macOS runners have no Docker.
+          EFFECTDIFF_TEST_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
       # Release binaries are built without cgo, so that has to keep working.
       - run: go build -o bin/effectdiff ./cmd/effectdiff
         env:
@@ -45,6 +48,9 @@ jobs:
           go-version-file: go.mod
           check-latest: true
           cache: false
+      - run: go vet ./...
+        env:
+          GOOS: windows
       - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16.0

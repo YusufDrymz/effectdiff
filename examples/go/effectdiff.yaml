@@ -1,0 +1,4 @@
+service:
+  build: go build -o bin/example .
+  start: ./bin/example
+  ready: /healthz
