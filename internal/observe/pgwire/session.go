@@ -42,6 +42,7 @@ type session struct {
 	emit func(Query)
 	busy *atomic.Int64 // counts the connections of the proxy with open work
 	mine bool          // whether this one is counted
+	open bool          // the server accepted the client
 
 	statements map[string]*statement
 	portals    map[string]*portal
@@ -54,15 +55,18 @@ type session struct {
 }
 
 func newSession(conn int, emit func(Query), busy *atomic.Int64) *session {
-	return &session{
+	s := &session{
 		conn: conn, now: time.Now, emit: emit, busy: busy,
 		statements: map[string]*statement{}, portals: map[string]*portal{},
 	}
+	s.count()
+	return s
 }
 
-// count tells the proxy whether a statement is running or a transaction is open.
+// count tells the proxy whether a statement is running, a transaction is open or
+// the client is still connecting. Someone who connects is about to do something.
 func (s *session) count() {
-	if working := len(s.queue) > 0 || s.inTx; working != s.mine {
+	if working := !s.open || len(s.queue) > 0 || s.inTx; working != s.mine {
 		s.mine = working
 		if working {
 			s.busy.Add(1)
@@ -329,6 +333,7 @@ func (s *session) fail(o *op, r *reader) {
 
 // ready handles ReadyForQuery, the answer to a simple query or a Sync.
 func (s *session) ready(status byte) {
+	s.open = true
 	end := slices.IndexFunc(s.queue, func(o *op) bool {
 		// After an error only a Sync gets the server going again.
 		return o.kind == opSync || !s.failed && (o.kind == opSimple || o.kind == opFunction)
@@ -407,5 +412,5 @@ func (s *session) close() {
 			s.finish(o)
 		}
 	}
-	s.queue, s.inTx = nil, false
+	s.queue, s.inTx, s.open = nil, false, true
 }

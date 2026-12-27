@@ -40,7 +40,8 @@ type Proxy struct {
 	busy   atomic.Int64
 }
 
-// Busy reports whether a statement is running or a transaction is open.
+// Busy reports whether a client is connecting, a statement is running or a
+// transaction is open.
 func (p *Proxy) Busy() bool { return p.busy.Load() > 0 }
 
 // Serve accepts connections until l is closed.
@@ -111,6 +112,11 @@ func (p *Proxy) handle(client net.Conn, id int) error {
 	}
 	_ = client.SetDeadline(time.Time{})
 
+	var s *session
+	if code != codeCancel {
+		s = newSession(id, p.OnQuery, &p.busy) // before dialing, which takes time as well
+		defer s.close()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancel()
 	var d net.Dialer
@@ -131,8 +137,6 @@ func (p *Proxy) handle(client net.Conn, id int) error {
 		return nil
 	}
 
-	s := newSession(id, p.OnQuery, &p.busy)
-	defer s.close()
 	var (
 		once  sync.Once
 		cause error

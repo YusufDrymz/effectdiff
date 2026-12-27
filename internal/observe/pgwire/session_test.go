@@ -346,3 +346,27 @@ func FuzzFramer(f *testing.F) {
 		play(t, 1<<20, []step{{true, data}, {false, data}})
 	})
 }
+
+func TestBusy(t *testing.T) {
+	var busy atomic.Int64
+	ses := newSession(1, func(Query) {}, &busy)
+	expect := func(when string, want int64) {
+		t.Helper()
+		if got := busy.Load(); got != want {
+			t.Errorf("%s: busy = %d, want %d", when, got, want)
+		}
+	}
+	expect("connecting", 1)
+	ses.server('Z', []byte{'I'}, false)
+	expect("idle", 0)
+	ses.client('Q', []byte("begin\x00"), false)
+	expect("running", 1)
+	ses.server('C', []byte("BEGIN\x00"), false)
+	ses.server('Z', []byte{'T'}, false)
+	expect("in a transaction", 1)
+	ses.close()
+	expect("closed", 0)
+
+	newSession(2, func(Query) {}, &busy).close()
+	expect("gave up while connecting", 0)
+}
