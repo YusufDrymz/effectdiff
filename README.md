@@ -5,22 +5,38 @@ Git shows what changed in the code. effectdiff shows what changed in the behavio
 It runs the old and the new version of a service with the same requests and compares
 the responses, the SQL they run, the rows they write and the calls they make.
 
-Early development. The [comparison](#comparing) works for services that talk HTTP and
-PostgreSQL. You can also start both versions side by side:
+Early development. It works for services that talk HTTP and PostgreSQL.
 
-```yaml
-# effectdiff.yaml
-service:
-  build: go build -o bin/api ./cmd/api
-  start: ./bin/api          # has to listen on $PORT
-  ready: /healthz
-```
+## Start
+
+You need git and Docker. In your project:
 
 ```console
-$ effectdiff up --base main
-base  http://localhost:52811  (3f2c9a1b7e)
-head  http://localhost:52812  (a94be07c55 + uncommitted changes)
+$ effectdiff init
+found a Go service in backend
+trying ./bin/service serve
+wrote backend/effectdiff.yaml
+wrote backend/effectdiff/smoke.yaml with 6 requests, add the ones that matter to you
 ```
+
+`init` recognizes Go, Node.js and Python projects, finds migrations, health checks and routes,
+and tries its guesses until the service runs. Variables that look like credentials for other
+services are kept empty in the config, so a real key from your shell is not used by accident.
+
+Then change something and compare:
+
+```console
+$ effectdiff run
+1 of 3 requests behave differently
+
+  F1   BREAKING  POST /orders
+       audit.order_id points to another record: 4 → 1
+
+Details: effectdiff show F1
+```
+
+When something does not work, `effectdiff doctor` checks the setup step by step and says what
+to do about it.
 
 Both versions are checked out into temporary git worktrees, so your files, index and
 branch stay as they are. Ctrl-C stops everything and removes the checkouts.
@@ -60,26 +76,21 @@ connect. The provided URL has `sslmode=disable`.
 
 ## Comparing
 
-`effectdiff run` sends the same [scenarios](#scenarios) to both versions. Here the head
-version of [the example](examples/go-postgres) logs the wrong order, and its response is
-exactly the same as before:
-
-```console
-$ effectdiff run --base main
-breaking
-  place an order, request 2: POST /orders
-    audit.order_id points to another record: 4 → 1
-
-3 requests in 1 scenarios: 1 breaking, 0 attention, 0 info
-```
+`effectdiff run` sends the same [scenarios](#scenarios) to both versions. The base version is
+the commit where your branch left the default branch, `--base` picks another.
 
 The exit code is 0 when nothing important changed, 1 when something did, and 2 when the
 comparison itself failed. `--json` prints the result for other programs.
 
+- `effectdiff show F1` explains a finding with the statements both versions ran.
+- `effectdiff accept F1 --reason "new wording"` marks it as intended. The entry goes to
+  `.effectdiff/accepted.yaml`, which you commit and review with the change. When the behaviour
+  changes again, the finding is back.
+
 | Severity | Examples |
 |---|---|
 | breaking | Another status, a field that is gone, null or of another type, a lost write, a reference to another record |
-| attention | Another value, a new write, one query per row (N+1), a failing statement |
+| warning | Another value, a new write, one query per row (N+1), a failing statement |
 | info | A new field, other SQL with the same effect, another order. Does not affect the exit code |
 
 How it avoids false alarms, without guessing:
@@ -179,7 +190,7 @@ A dependency is called `postgres.<name>` and has these keys:
 |---|---|
 | `version` | PostgreSQL version, a tag of the official image |
 | `image` | Another image instead, for example one with extensions |
-| `setup` | Steps that create the schema and test data, in order |
+| `setup` | Steps that create the schema and test data, in order. `sql: migrations/*.sql` runs all files by name |
 
 It offers `{{ postgres.<name>.url }}`, and `host`, `port`, `user`, `password` and `database`
 in the same way. Setup commands also get `PGHOST` and the other variables `psql` reads.

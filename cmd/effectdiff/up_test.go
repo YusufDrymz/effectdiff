@@ -36,16 +36,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-type project struct {
+type testProject struct {
 	t        *testing.T
 	dir, tmp string
 }
 
 // newProject is a repository with the example service. Its committed version
 // says "hello", the working tree says "goodbye".
-func newProject(t *testing.T, config string) project {
+func newProject(t *testing.T, config string) testProject {
 	t.Helper()
-	p := project{t, t.TempDir(), t.TempDir()}
+	p := testProject{t, t.TempDir(), t.TempDir()}
 	src, err := os.ReadFile("../../examples/go/main.go")
 	if err != nil {
 		t.Fatal(err)
@@ -59,14 +59,14 @@ func newProject(t *testing.T, config string) project {
 	return p
 }
 
-func (p project) write(name, content string) {
+func (p testProject) write(name, content string) {
 	p.t.Helper()
 	if err := os.WriteFile(filepath.Join(p.dir, name), []byte(content), 0o644); err != nil {
 		p.t.Fatal(err)
 	}
 }
 
-func (p project) git(args ...string) string {
+func (p testProject) git(args ...string) string {
 	p.t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
 	cmd.Dir = p.dir
@@ -77,13 +77,13 @@ func (p project) git(args ...string) string {
 	return string(out)
 }
 
-func (p project) commit() {
+func (p testProject) commit() {
 	p.t.Helper()
 	p.git("add", "-A")
 	p.git("commit", "-q", "-m", "change")
 }
 
-func (p project) command(args ...string) (*exec.Cmd, *bytes.Buffer) {
+func (p testProject) command(args ...string) (*exec.Cmd, *bytes.Buffer) {
 	cmd := exec.Command(os.Args[0], append([]string{"up"}, args...)...)
 	cmd.Dir = p.dir
 	cmd.Env = append(os.Environ(), mainEnv+"=1", "TMPDIR="+p.tmp)
@@ -93,7 +93,7 @@ func (p project) command(args ...string) (*exec.Cmd, *bytes.Buffer) {
 }
 
 // up starts effectdiff and returns the addresses of base and head.
-func (p project) up() (cmd *exec.Cmd, urls []string) {
+func (p testProject) up() (cmd *exec.Cmd, urls []string) {
 	p.t.Helper()
 	cmd, stderr := p.command()
 	out, err := cmd.StdoutPipe()
@@ -116,7 +116,7 @@ func (p project) up() (cmd *exec.Cmd, urls []string) {
 }
 
 // fails runs effectdiff to the end and returns what it printed.
-func (p project) fails() string {
+func (p testProject) fails() string {
 	p.t.Helper()
 	cmd, stderr := p.command()
 	_ = cmd.Run()
@@ -127,7 +127,7 @@ func (p project) fails() string {
 	return stderr.String()
 }
 
-func (p project) nothingLeft(urls ...string) {
+func (p testProject) nothingLeft(urls ...string) {
 	p.t.Helper()
 	clean := func() bool {
 		for _, u := range urls {
@@ -175,7 +175,7 @@ func get(t *testing.T, url string) string {
 	return string(body)
 }
 
-func (p project) checkVersions(urls []string) {
+func (p testProject) checkVersions(urls []string) {
 	p.t.Helper()
 	for i, want := range []string{"hello", "goodbye"} {
 		if got := get(p.t, urls[i]+"/greeting"); !strings.Contains(got, want) {
@@ -361,7 +361,7 @@ func TestUpWithDockerfile(t *testing.T) {
 	}
 }
 
-func (p project) build() {
+func (p testProject) build() {
 	p.t.Helper()
 	cmd := exec.Command("go", "build", "-o", "example", ".")
 	cmd.Dir = p.dir

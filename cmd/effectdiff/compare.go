@@ -20,18 +20,6 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/source"
 )
 
-// report is the result of a comparison.
-type report struct {
-	Base      string            `json:"base"`
-	Head      string            `json:"head"`
-	Scenarios int               `json:"scenarios"`
-	Requests  int               `json:"requests"`
-	Findings  []finding.Finding `json:"findings"`
-	// Unstable differences did not show up in every run.
-	Unstable []finding.Finding `json:"unstable"`
-	Warnings []string          `json:"warnings"`
-}
-
 func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	r, asJSON, err := compareVersions(ctx, args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
@@ -41,7 +29,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		if ctx.Err() != nil {
 			err = errors.New("interrupted")
 		}
-		_, _ = fmt.Fprintln(stderr, "effectdiff:", err)
+		printError(stderr, err)
 		return exitError
 	}
 	if asJSON {
@@ -93,7 +81,28 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 		r, err = c.run(ctx, opts)
 		return err
 	})
-	return r, asJSON, err
+	if err != nil {
+		return nil, asJSON, err
+	}
+	st := stateOf(*file)
+	accepted, err := finding.LoadAccepted(st.accepted())
+	if err != nil {
+		return nil, asJSON, err
+	}
+	r.accept(accepted, fs.NArg() == 0)
+	return r, asJSON, st.save(r)
+}
+
+// accept sorts out the intended differences and numbers the others.
+func (r *report) accept(accepted []finding.Accepted, allScenarios bool) {
+	open, intended, unused := finding.Accept(r.Findings, accepted)
+	r.Findings, r.Accepted = append([]finding.Finding{}, open...), append(r.Accepted, intended...)
+	if allScenarios {
+		r.Unused = append(r.Unused, unused...)
+	}
+	for i := range r.Findings {
+		r.Findings[i].ID = fmt.Sprintf("F%d", i+1)
+	}
 }
 
 type comparison struct {
@@ -129,13 +138,18 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	if err != nil {
 		return nil, err
 	}
-	r := &report{Base: base.Commit, Head: describe(head), Scenarios: len(c.scenarios), Findings: []finding.Finding{}, Unstable: []finding.Finding{}, Warnings: []string{}}
+	r := &report{
+		Base: base.Commit, Head: describe(head), Scenarios: len(c.scenarios),
+		Findings: []finding.Finding{}, Accepted: []finding.Finding{}, Unused: []finding.Accepted{},
+		Unstable: []finding.Finding{}, Warnings: []string{}, Evidence: []evidence{},
+	}
 	for _, result := range runs[0].Results {
 		r.Requests += len(result.Steps)
 		if result.Stopped != "" {
 			r.Warnings = append(r.Warnings, fmt.Sprintf("%s stops at request %d already in base: %s", result.Scenario.Name, len(result.Steps), result.Stopped))
 		}
 	}
+	r.Warnings = append(r.Warnings, compare.Unreliable(runs[0], runs[1])...)
 	found := compare.Compare(runs[0], runs[1], runs[2])
 	if len(found) == 0 {
 		return r, nil
@@ -158,6 +172,11 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		unstable = append(unstable, dropped...)
 	}
 	r.Findings, r.Unstable = append(r.Findings, sure...), append(r.Unstable, unstable...)
+	for _, f := range r.Findings {
+		if !slices.ContainsFunc(r.Evidence, func(e evidence) bool { return e.Scenario == f.Scenario && e.Step == f.Step }) {
+			r.Evidence = append(r.Evidence, evidence{f.Scenario, f.Step, compare.Timeline(runs[0], f.Scenario, f.Step), compare.Timeline(runs[2], f.Scenario, f.Step)})
+		}
+	}
 	return r, nil
 }
 
@@ -194,44 +213,4 @@ func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compa
 		err = errors.Join(err, <-errs)
 	}
 	return runs, err
-}
-
-func (r *report) print(w io.Writer) error {
-	var err error
-	line := func(format string, args ...any) {
-		if err == nil {
-			_, err = fmt.Fprintf(w, format+"\n", args...)
-		}
-	}
-	list := func(all []finding.Finding) {
-		last := ""
-		for _, f := range all {
-			if at := fmt.Sprintf("%s, request %d: %s", f.Scenario, f.Step, f.Request); at != last {
-				line("  %s", at)
-				last = at
-			}
-			line("    %s", f.Text())
-		}
-		line("")
-	}
-	bySeverity := map[finding.Severity][]finding.Finding{}
-	for _, f := range r.Findings {
-		bySeverity[f.Severity] = append(bySeverity[f.Severity], f)
-	}
-	for _, s := range []finding.Severity{finding.Breaking, finding.Attention, finding.Info} {
-		if len(bySeverity[s]) > 0 {
-			line("%s", s)
-			list(bySeverity[s])
-		}
-	}
-	if len(r.Unstable) > 0 {
-		line("unstable, not seen in every run")
-		list(r.Unstable)
-	}
-	for _, warning := range r.Warnings {
-		line("warning: %s", warning)
-	}
-	line("%d requests in %d scenarios: %d breaking, %d attention, %d info", r.Requests, r.Scenarios,
-		len(bySeverity[finding.Breaking]), len(bySeverity[finding.Attention]), len(bySeverity[finding.Info]))
-	return err
 }

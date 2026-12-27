@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func (p project) trace(args ...string) (stdout, stderr string, code int) {
+func (p testProject) trace(args ...string) (stdout, stderr string, code int) {
 	p.t.Helper()
 	cmd, errOut := p.command()
 	cmd.Args = append([]string{cmd.Args[0], "trace"}, args...)

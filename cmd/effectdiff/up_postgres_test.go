@@ -29,12 +29,12 @@ func list(ctx context.Context, db *pgxpool.Pool) ([]order, error) {
 }
 `
 
-func newPostgresProject(t *testing.T) project {
+func newPostgresProject(t *testing.T) testProject {
 	t.Helper()
 	if os.Getenv(dockerEnv) == "" {
 		t.Skipf("set %s=1 to run tests that need Docker", dockerEnv)
 	}
-	p := project{t, t.TempDir(), t.TempDir()}
+	p := testProject{t, t.TempDir(), t.TempDir()}
 	copyFile := func(from, to string) string {
 		data, err := os.ReadFile(from)
 		if err != nil {
@@ -58,7 +58,7 @@ func newPostgresProject(t *testing.T) project {
 
 // queriesOf starts both versions, asks each for the orders once and returns the
 // statements they ran for it.
-func (p project) queriesOf(sig syscall.Signal) map[string][]string {
+func (p testProject) queriesOf(sig syscall.Signal) map[string][]string {
 	p.t.Helper()
 	cmd, stderr := p.command("--queries")
 	out, err := cmd.StdoutPipe()
@@ -118,7 +118,7 @@ func (p project) queriesOf(sig syscall.Signal) map[string][]string {
 	return seen
 }
 
-func (p project) checkQueries(seen map[string][]string) {
+func (p testProject) checkQueries(seen map[string][]string) {
 	p.t.Helper()
 	if len(seen["base"]) != 1 || len(seen["head"]) != 4 {
 		p.t.Errorf("base ran %d queries, head %d, want 1 and 4:\n%v", len(seen["base"]), len(seen["head"]), seen)

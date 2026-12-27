@@ -31,6 +31,7 @@ type version struct {
 	built    chan struct{}
 	buildErr error
 	seeded   time.Time // when the setup of the databases began
+	stage    string    // what is going on: "build", "setup" or "start"
 
 	databases []*database.Postgres
 	proxies   []*pgwire.Proxy
@@ -63,6 +64,7 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		}
 		started <- err
 	}()
+	v.stage = "build"
 	buildErr := v.build(buildCtx, reg)
 	if err := <-started; err != nil {
 		return err
@@ -85,13 +87,13 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		return err
 	}
 	direct[config.PortVar] = "0"
-	v.seeded = time.Now()
+	v.seeded, v.stage = time.Now(), "setup"
 	for _, db := range v.databases {
 		if err := db.Setup(ctx, reg, env, direct); err != nil {
 			return err
 		}
 	}
-	v.spec.Vars = proxied
+	v.spec.Vars, v.stage = proxied, "start"
 	v.inst, err = runtime.Start(ctx, reg, v.spec)
 	return err
 }

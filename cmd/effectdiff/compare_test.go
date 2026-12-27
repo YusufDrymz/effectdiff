@@ -12,7 +12,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/finding"
 )
 
-func newOrderProject(t *testing.T) (p project, source string) {
+func newOrderProject(t *testing.T) (p testProject, source string) {
 	t.Helper()
 	p = newPostgresProject(t)
 	order, err := os.ReadFile("../../examples/go-postgres/scenarios/order.yaml")
@@ -28,7 +28,7 @@ func newOrderProject(t *testing.T) (p project, source string) {
 	return p, string(data)
 }
 
-func (p project) compare() (r report, code int) {
+func (p testProject) compare() (r report, code int) {
 	p.t.Helper()
 	cmd, stderr := p.command()
 	cmd.Args = []string{cmd.Args[0], "run", "--json", "order.yaml"}

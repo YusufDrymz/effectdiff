@@ -14,6 +14,7 @@ import (
 
 	"github.com/YusufDrymz/effectdiff/internal/buildinfo"
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
+	"github.com/YusufDrymz/effectdiff/internal/hint"
 )
 
 // Exit code 1 is reserved for "differences found", so CI can tell a behaviour
@@ -30,7 +31,11 @@ Usage:
   effectdiff <command> [flags]
 
 Commands:
+  init      look at the project and write a config that works
+  doctor    check the config and explain what is wrong
   run       compare the behaviour of base and head
+  show      explain a finding of the last run
+  accept    mark a finding as intended
   trace     run the scenarios and show what every request does
   up        start the base and the head version side by side
   version   print the version
@@ -62,6 +67,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "run":
 		return runCompare(ctx, args[1:], stdout, stderr)
+	case "init":
+		err = runInit(ctx, args[1:], stdout, stderr)
+	case "doctor":
+		err = runDoctor(ctx, args[1:], stdout, stderr)
+	case "show":
+		err = runShow(args[1:], stdout, stderr)
+	case "accept":
+		err = runAccept(args[1:], stdout, stderr)
 	case "trace":
 		err = runTrace(ctx, args[1:], stdout, stderr)
 	case "up":
@@ -75,10 +88,18 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
-		_, _ = fmt.Fprintln(stderr, "effectdiff:", err)
+		printError(stderr, err)
 		return exitError
 	}
 	return exitOK
+}
+
+// printError adds advice for failures that are common.
+func printError(w io.Writer, err error) {
+	_, _ = fmt.Fprintln(w, "effectdiff:", err)
+	if advice := hint.For(err.Error()); advice != "" {
+		_, _ = fmt.Fprintln(w, "hint:", advice)
+	}
 }
 
 func runVersion(args []string, stdout, stderr io.Writer) error {
