@@ -14,6 +14,13 @@ import (
 
 func (s Spec) containerName() string { return "effectdiff-" + s.RunID + "-" + s.Name }
 
+func (s Spec) imageName() string {
+	if s.Image != "" {
+		return "effectdiff-" + s.RunID + "-" + s.Image
+	}
+	return s.containerName()
+}
+
 func buildImage(ctx context.Context, reg *cleanup.Registry, spec Spec) error {
 	name := spec.containerName()
 	if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Image, Name: name}); err != nil {
@@ -33,7 +40,7 @@ func startContainer(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Ins
 		return nil, err
 	}
 	err = docker.Start(ctx, reg, docker.Container{
-		RunID: spec.RunID, Name: name, Image: name, Port: svc.Port, Env: env,
+		RunID: spec.RunID, Name: name, Image: spec.imageName(), Port: svc.Port, Env: env,
 	})
 	if err != nil {
 		return nil, dockerError(ctx, err)

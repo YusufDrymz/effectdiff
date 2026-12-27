@@ -19,8 +19,9 @@ import (
 // Exit code 1 is reserved for "differences found", so CI can tell a behaviour
 // change from a run that never finished.
 const (
-	exitOK    = 0
-	exitError = 2
+	exitOK        = 0
+	exitDifferent = 1
+	exitError     = 2
 )
 
 const usage = `effectdiff compares the behaviour of two versions of a service.
@@ -29,6 +30,7 @@ Usage:
   effectdiff <command> [flags]
 
 Commands:
+  run       compare the behaviour of base and head
   trace     run the scenarios and show what every request does
   up        start the base and the head version side by side
   version   print the version
@@ -58,6 +60,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	var err error
 	switch args[0] {
+	case "run":
+		return runCompare(ctx, args[1:], stdout, stderr)
 	case "trace":
 		err = runTrace(ctx, args[1:], stdout, stderr)
 	case "up":

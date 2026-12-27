@@ -26,6 +26,12 @@ type version struct {
 	onQuery func(source string, q pgwire.Query)
 	onError func(error)
 
+	// like is another version with the same checkout, its build is used.
+	like     *version
+	built    chan struct{}
+	buildErr error
+	seeded   time.Time // when the setup of the databases began
+
 	databases []*database.Postgres
 	proxies   []*pgwire.Proxy
 	closers   []func()
@@ -34,6 +40,7 @@ type version struct {
 
 func newVersion(name string, tree source.Tree, runID string, cfg *config.Config, workDir string, stderr io.Writer) *version {
 	return &version{
+		built:   make(chan struct{}),
 		spec:    runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
 		onError: func(err error) { _, _ = fmt.Fprintf(stderr, "warning: %s: %v\n", name, err) },
 	}
@@ -56,7 +63,7 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		}
 		started <- err
 	}()
-	buildErr := runtime.Build(buildCtx, reg, v.spec)
+	buildErr := v.build(buildCtx, reg)
 	if err := <-started; err != nil {
 		return err
 	}
@@ -78,6 +85,7 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		return err
 	}
 	direct[config.PortVar] = "0"
+	v.seeded = time.Now()
 	for _, db := range v.databases {
 		if err := db.Setup(ctx, reg, env, direct); err != nil {
 			return err
@@ -86,6 +94,20 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 	v.spec.Vars = proxied
 	v.inst, err = runtime.Start(ctx, reg, v.spec)
 	return err
+}
+
+func (v *version) build(ctx context.Context, reg *cleanup.Registry) error {
+	if v.like != nil {
+		select {
+		case <-v.like.built:
+			return v.like.buildErr
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	defer close(v.built)
+	v.buildErr = runtime.Build(ctx, reg, v.spec)
+	return v.buildErr
 }
 
 func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {

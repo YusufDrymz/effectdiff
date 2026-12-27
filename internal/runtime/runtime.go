@@ -22,6 +22,7 @@ type Spec struct {
 	LogDir  string
 	Service config.Service
 	Vars    map[string]string // addresses of the dependencies
+	Image   string            // name of the version whose image to run, empty: Name
 }
 
 // Instance is a running service that answered its readiness check.

@@ -5,8 +5,8 @@ Git shows what changed in the code. effectdiff shows what changed in the behavio
 It runs the old and the new version of a service with the same requests and compares
 the responses, the SQL they run, the rows they write and the calls they make.
 
-Early development. What works today is starting both versions side by side, and
-[tracing](#scenarios) what each request does. The comparison itself is not there yet.
+Early development. The [comparison](#comparing) works for services that talk HTTP and
+PostgreSQL. You can also start both versions side by side:
 
 ```yaml
 # effectdiff.yaml
@@ -57,6 +57,43 @@ head      290µs  SELECT array_agg(sku ORDER BY id) FROM items WHERE order_id = 
 
 The proxy does not encrypt, so a client that insists on TLS (`sslmode=require`) cannot
 connect. The provided URL has `sslmode=disable`.
+
+## Comparing
+
+`effectdiff run` sends the same [scenarios](#scenarios) to both versions. Here the head
+version of [the example](examples/go-postgres) logs the wrong order, and its response is
+exactly the same as before:
+
+```console
+$ effectdiff run --base main
+breaking
+  place an order, request 2: POST /orders
+    audit.order_id points to another record: 4 → 1
+
+3 requests in 1 scenarios: 1 breaking, 0 attention, 0 info
+```
+
+The exit code is 0 when nothing important changed, 1 when something did, and 2 when the
+comparison itself failed. `--json` prints the result for other programs.
+
+| Severity | Examples |
+|---|---|
+| breaking | Another status, a field that is gone, null or of another type, a lost write, a reference to another record |
+| attention | Another value, a new write, one query per row (N+1), a failing statement |
+| info | A new field, other SQL with the same effect, another order. Does not affect the exit code |
+
+How it avoids false alarms, without guessing:
+
+- The base version runs twice, each time with fresh test data. What differs between those
+  two runs is random, so only its type and presence are compared.
+- Ids that the database or the service generates are matched between the versions. Order 4
+  may become order 5, as long as everything that referred to 4 now refers to 5.
+- Times are compared relative to the request or to the creation of the test data.
+- Writes of a transaction that was rolled back do not count.
+- A difference has to show up in a second run of head. Otherwise it is listed as unstable.
+
+Not covered yet: calls to other services, effects of triggers, and results of queries that
+do not reach the response.
 
 ## Scenarios
 
