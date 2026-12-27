@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/YusufDrymz/effectdiff/internal/strictyaml"
 )
 
 // Dependency is something the service talks to. Its key is "<kind>.<name>".
@@ -53,7 +55,7 @@ func (c *Config) checkDependencies(file string, root *yaml.Node) []error {
 	var errs []error
 	for _, key := range slices.Sorted(maps.Keys(c.Dependencies)) {
 		fail := func(msg string, path ...string) {
-			errs = append(errs, &Error{file, lineOf(root, append([]string{"dependencies", key}, path...)...), msg})
+			errs = append(errs, &strictyaml.Error{File: file, Line: strictyaml.LineOf(root, append([]string{"dependencies", key}, path...)...), Msg: msg})
 		}
 		dep := c.Dependencies[key]
 		if !dependencyName.MatchString(key) {

@@ -1,7 +1,11 @@
-package config
+// Package strictyaml decodes YAML and points at the line of every mistake.
+package strictyaml
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -9,7 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Error points at the line of the config file that has to change.
+// Error points at the line that has to change.
 type Error struct {
 	File string
 	Line int
@@ -18,8 +22,33 @@ type Error struct {
 
 func (e *Error) Error() string { return fmt.Sprintf("%s:%d: %s", e.File, e.Line, e.Msg) }
 
+// Decode reads data into out and returns the document for LineOf. Keys without a
+// field in out are errors.
+func Decode(file string, data []byte, out any) (*yaml.Node, error) {
+	var doc yaml.Node
+	if err := yaml.NewDecoder(bytes.NewReader(data)).Decode(&doc); errors.Is(err, io.EOF) {
+		return nil, &Error{file, 1, "the file is empty"}
+	} else if err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil, &Error{file, root.Line, "expected keys with values at the top level"}
+	}
+	if errs := unknownKeys(file, root, reflect.TypeOf(out).Elem()); len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	if err := root.Decode(out); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return root, nil
+}
+
 // unknownKeys compares the keys in node with the yaml tags of t.
 func unknownKeys(file string, node *yaml.Node, t reflect.Type) []error {
+	if t == reflect.TypeFor[yaml.Node]() {
+		return nil // free-form content
+	}
 	var errs []error
 	switch {
 	case node.Kind == yaml.SequenceNode && t.Kind() == reflect.Slice:
@@ -39,6 +68,9 @@ func unknownKeys(file string, node *yaml.Node, t reflect.Type) []error {
 	var names []string
 	for f := range t.Fields() {
 		name, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if name == "-" {
+			continue
+		}
 		fields[name] = f.Type
 		names = append(names, name)
 	}
@@ -48,13 +80,13 @@ func unknownKeys(file string, node *yaml.Node, t reflect.Type) []error {
 			errs = append(errs, unknownKeys(file, value, ft)...)
 			continue
 		}
-		errs = append(errs, &Error{file, key.Line, fmt.Sprintf("unknown key %q%s", key.Value, suggest(key.Value, names))})
+		errs = append(errs, &Error{file, key.Line, fmt.Sprintf("unknown key %q%s", key.Value, Suggest(key.Value, names))})
 	}
 	return errs
 }
 
-// lineOf finds the line of a nested key, or of its closest existing parent.
-func lineOf(node *yaml.Node, path ...string) int {
+// LineOf finds the line of a nested key, or of its closest existing parent.
+func LineOf(node *yaml.Node, path ...string) int {
 	line := max(node.Line, 1)
 	for _, name := range path {
 		found := false
@@ -71,7 +103,8 @@ func lineOf(node *yaml.Node, path ...string) int {
 	return line
 }
 
-func suggest(got string, known []string) string {
+// Suggest ends an "unknown name" message with the closest known name.
+func Suggest(got string, known []string) string {
 	known = slices.Sorted(slices.Values(known))
 	best, bestDistance := "", 3
 	for _, k := range known {

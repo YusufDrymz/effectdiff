@@ -2,29 +2,41 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/YusufDrymz/effectdiff/internal/strictyaml"
 )
 
 // DefaultFile is the config file looked up in the current directory.
 const DefaultFile = "effectdiff.yaml"
 
-const defaultReadyTimeout = time.Minute
+const (
+	defaultReadyTimeout = time.Minute
+	defaultQuiet        = 50 * time.Millisecond
+	defaultLimit        = 2 * time.Second
+)
 
 // Config is the content of effectdiff.yaml.
 type Config struct {
 	Service      Service               `yaml:"service"`
 	Dependencies map[string]Dependency `yaml:"dependencies"`
+	Scenarios    []string              `yaml:"scenarios"`
+	Settle       Settle                `yaml:"settle"`
+}
+
+// Settle says when a step is over. Work can go on after the response, so a step
+// ends once nothing happened for Quiet, or after Limit.
+type Settle struct {
+	Quiet time.Duration `yaml:"quiet"`
+	Limit time.Duration `yaml:"limit"`
 }
 
 // Service describes how one version of the service is built and started.
@@ -51,30 +63,26 @@ func Load(path string) (*Config, error) {
 }
 
 func parse(file string, data []byte) (*Config, error) {
-	var doc yaml.Node
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
-		return nil, &Error{file, 1, "the file is empty"}
-	} else if err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
-	}
-	root := doc.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return nil, &Error{file, root.Line, `expected "service:" at the top level`}
-	}
-	if errs := unknownKeys(file, root, reflect.TypeFor[Config]()); len(errs) > 0 {
-		return nil, errors.Join(errs...)
-	}
 	var cfg Config
-	if err := root.Decode(&cfg); err != nil {
-		return nil, fmt.Errorf("%s: %w", file, err)
+	root, err := strictyaml.Decode(file, data, &cfg)
+	if err != nil {
+		return nil, err
 	}
 	errs := cfg.checkDependencies(file, root)
+	if s := cfg.Settle; s.Quiet < 0 || s.Limit < 0 || s.Limit != 0 && s.Limit < s.Quiet {
+		errs = append(errs, &strictyaml.Error{File: file, Line: strictyaml.LineOf(root, "settle"), Msg: "settle needs a quiet time that is not longer than its limit"})
+	}
 	if errs = append(errs, cfg.Service.check(file, root, cfg.variables())...); len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	if cfg.Service.ReadyTimeout == 0 {
 		cfg.Service.ReadyTimeout = defaultReadyTimeout
+	}
+	if cfg.Settle.Quiet == 0 {
+		cfg.Settle.Quiet = defaultQuiet
+	}
+	if cfg.Settle.Limit == 0 {
+		cfg.Settle.Limit = max(defaultLimit, cfg.Settle.Quiet)
 	}
 	return &cfg, nil
 }
@@ -82,7 +90,7 @@ func parse(file string, data []byte) (*Config, error) {
 func (s *Service) check(file string, root *yaml.Node, known map[string]string) []error {
 	var errs []error
 	fail := func(msg string, path ...string) {
-		errs = append(errs, &Error{file, lineOf(root, append([]string{"service"}, path...)...), msg})
+		errs = append(errs, &strictyaml.Error{File: file, Line: strictyaml.LineOf(root, append([]string{"service"}, path...)...), Msg: msg})
 	}
 
 	switch {

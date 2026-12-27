@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "effectdiff scenario",
+  "description": "Requests that build on each other. Cookies are kept between steps.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["steps"],
+  "properties": {
+    "name": { "type": "string", "description": "Shown in reports. The file name by default." },
+    "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/step" } }
+  },
+  "definitions": {
+    "texts": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request"],
+      "properties": {
+        "request": {
+          "type": "string",
+          "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) +/",
+          "description": "Method and path, for example \"GET /orders/{{ order }}\"."
+        },
+        "headers": { "$ref": "#/definitions/texts" },
+        "body": { "description": "Sent as JSON. \"{{ name }}\" alone keeps the type of the variable." },
+        "text": { "type": "string", "description": "Sent as it is." },
+        "form": { "$ref": "#/definitions/texts", "description": "Form fields." },
+        "files": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Files to upload, field name to path. Relative to the scenario file."
+        },
+        "graphql": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["query"],
+          "properties": {
+            "query": { "type": "string" },
+            "operation": { "type": "string", "description": "Operation name, if the query has several." },
+            "variables": { "type": "object" }
+          }
+        },
+        "save": {
+          "type": "object",
+          "description": "Variables for later steps, for example \"token: $.token\" or \"next: header Location\".",
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "additionalProperties": { "type": "string", "pattern": "^(\\$|header .)" }
+        }
+      }
+    }
+  }
+}

@@ -5,6 +5,8 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+
+	"github.com/YusufDrymz/effectdiff/internal/strictyaml"
 )
 
 // PortVar is replaced with the port the service has to listen on.
@@ -19,7 +21,7 @@ func Expand(s string, vars map[string]string) (string, error) {
 		name := placeholder.FindStringSubmatch(m)[1]
 		value, ok := vars[name]
 		if !ok && err == nil {
-			err = fmt.Errorf("unknown variable %q%s", name, suggest(name, slices.Collect(maps.Keys(vars))))
+			err = fmt.Errorf("unknown variable %q%s", name, strictyaml.Suggest(name, slices.Collect(maps.Keys(vars))))
 		}
 		return value
 	})

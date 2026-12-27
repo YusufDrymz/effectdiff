@@ -1,0 +1,70 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "effectdiff.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service"],
+  "properties": {
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["start"] }, { "required": ["dockerfile", "port"] }],
+      "properties": {
+        "build": { "type": "string", "description": "Command that builds the service." },
+        "start": { "type": "string", "description": "Command that starts it. The port is in $PORT and {{ service.port }}." },
+        "dockerfile": { "type": "string", "description": "Build and run a container instead." },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Port the container listens on." },
+        "ready": { "type": "string", "pattern": "^/", "description": "Path that answers below 400 once the service is ready." },
+        "ready_timeout": { "$ref": "#/definitions/duration" },
+        "env": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^postgres\\.[a-z][a-z0-9_]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "oneOf": [{ "required": ["version"] }, { "required": ["image"] }],
+          "properties": {
+            "version": { "type": ["string", "number"], "description": "Tag of the official PostgreSQL image." },
+            "image": { "type": "string" },
+            "setup": {
+              "type": "array",
+              "description": "Steps that create the schema and test data.",
+              "items": {
+                "oneOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "minProperties": 1,
+                    "maxProperties": 1,
+                    "properties": {
+                      "run": { "type": "string", "description": "A command." },
+                      "sql": { "type": "string", "description": "A file with SQL." }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "scenarios": { "type": "array", "items": { "type": "string" }, "description": "Scenario files, patterns like scenarios/*.yaml work." },
+    "settle": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "When a request is over, including the work after its response.",
+      "properties": {
+        "quiet": { "$ref": "#/definitions/duration" },
+        "limit": { "$ref": "#/definitions/duration" }
+      }
+    }
+  },
+  "definitions": {
+    "duration": { "type": "string", "pattern": "^([0-9.]+(ms|s|m|h))+$" }
+  }
+}
