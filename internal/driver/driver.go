@@ -68,6 +68,10 @@ func (d *Driver) Run(ctx context.Context, scenarios []*scenario.Scenario) ([]Res
 		}
 		results = append(results, r)
 	}
+	// The last request has no successor that would leave its late work some time.
+	if _, err := d.Collector.Settle(ctx, 4*d.Quiet, d.Limit); err != nil {
+		return nil, err
+	}
 	// Only now, a transaction can end after the next request was sent.
 	for _, r := range results {
 		for i := range r.Steps {

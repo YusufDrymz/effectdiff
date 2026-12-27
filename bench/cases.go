@@ -110,7 +110,7 @@ var refactorings = []change{
 		}
 `},
 	{name: "response from a map", old: "reply(w, http.StatusOK, p)", new: `reply(w, http.StatusOK, map[string]any{"stock": p.Stock, "price": p.Price, "name": p.Name, "id": p.ID, "description": p.Description, "created_at": p.CreatedAt})`},
-	{name: "audit log is slower", old: "time.Sleep(10 * time.Millisecond)", new: "time.Sleep(30 * time.Millisecond)"},
+	{name: "audit log is slower", old: "time.Sleep(10 * time.Millisecond)", new: "time.Sleep(70 * time.Millisecond)"},
 	{name: "checks that the order exists first", old: `	_, err := s.db.Exec(r.Context(), "UPDATE orders`, new: `	var n int
 	if err := s.db.QueryRow(r.Context(), "SELECT count(*) FROM orders WHERE id = $1", r.PathValue("id")).Scan(&n); !check(w, err) {
 		return

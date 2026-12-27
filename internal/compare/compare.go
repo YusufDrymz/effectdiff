@@ -20,12 +20,34 @@ import (
 type Run struct {
 	Started time.Time // when the test data was created
 	Results []driver.Result
+	Stray   []observe.Event // outside of any request
+}
+
+// Decide compares all runs there are so far, at least two of base and one of
+// head. Only what every comparison shows is sure.
+func Decide(base, head []Run) (sure, unstable []finding.Finding) {
+	runs := settleStrays(append(slices.Clone(base), head...)...)
+	base, head = runs[:len(base)], runs[len(base):]
+
+	sure = Compare(base[0], base[1], head[0])
+	for _, c := range [][3]int{{0, 2, 1}, {2, 1, 0}, {0, 3, 2}, {4, 3, 3}} {
+		if c[0] >= len(base) || c[1] >= len(base) || c[2] >= len(head) {
+			continue
+		}
+		var dropped []finding.Finding
+		sure, dropped = split(sure, Compare(base[c[0]], base[c[1]], head[c[2]]))
+		unstable = append(unstable, dropped...)
+	}
+	return sure, unstable
 }
 
 // Compare returns the differences between base and head.
 func Compare(base, again, head Run) []finding.Finding {
+	runs := settleStrays(base, again, head)
+	base, again, head = runs[0], runs[1], runs[2]
 	// Swapping the base runs removes what is only due to a hiccup in one of them.
-	return both(diff(base, again, head), diff(again, base, head))
+	sure, _ := split(diff(base, again, head), diff(again, base, head))
+	return sure
 }
 
 // Unreliable names requests that base itself answers differently. They cannot be
@@ -52,29 +74,17 @@ func Unreliable(base, again Run) (out []string) {
 	return out
 }
 
-// Confirm splits findings by whether further comparisons show them too.
-func Confirm(first []finding.Finding, further ...[]finding.Finding) (sure, unstable []finding.Finding) {
-	sure = first
-	for _, other := range further {
-		sure = both(sure, other)
-	}
-	seen := keys(sure)
-	for _, f := range first {
-		if !seen[f.Key()] {
-			unstable = append(unstable, f)
-		}
-	}
-	return sure, unstable
-}
-
-func both(a, b []finding.Finding) (out []finding.Finding) {
-	seen := keys(b)
-	for _, f := range a {
+// split separates the findings that other has as well.
+func split(all, other []finding.Finding) (common, rest []finding.Finding) {
+	seen := keys(other)
+	for _, f := range all {
 		if seen[f.Key()] {
-			out = append(out, f)
+			common = append(common, f)
+		} else {
+			rest = append(rest, f)
 		}
 	}
-	return out
+	return common, rest
 }
 
 func keys(all []finding.Finding) map[string]bool {

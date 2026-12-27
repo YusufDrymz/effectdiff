@@ -107,6 +107,11 @@ type txKey struct {
 // has the tag ROLLBACK.
 func commits(r Run) map[txKey]bool {
 	out := map[txKey]bool{}
+	for _, e := range r.Stray {
+		if slices.Contains(e.Query.Tags, "COMMIT") {
+			out[txKey{e.Source, e.Query.Conn, e.Query.Tx}] = true
+		}
+	}
 	for _, result := range r.Results {
 		for _, s := range result.Steps {
 			for _, e := range s.Events {

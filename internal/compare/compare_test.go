@@ -298,12 +298,31 @@ func TestUnreliable(t *testing.T) {
 	}
 }
 
-func TestConfirm(t *testing.T) {
-	a := finding.Finding{Kind: finding.Status, Step: 1}
-	b := finding.Finding{Kind: finding.Value, Subject: "$.x", Step: 1}
-	sure, unstable := Confirm([]finding.Finding{a, b}, []finding.Finding{a})
-	if len(sure) != 1 || sure[0].Kind != finding.Status || len(unstable) != 1 || unstable[0].Subject != "$.x" {
-		t.Errorf("sure = %v, unstable = %v", sure, unstable)
+func TestDecide(t *testing.T) {
+	body := func(texts ...string) (out []Run) {
+		for _, text := range texts {
+			out = append(out, play(0, ok(text)))
+		}
+		return out
+	}
+	tests := []struct {
+		name           string
+		base, head     []Run
+		sure, unstable int
+	}{
+		{"every time", body("1", "1", "1", "1", "1"), body("2", "2", "2", "2"), 1, 0},
+		{"no difference", body("1", "1"), body("1"), 0, 0},
+		{"first look", body("1", "1"), body("2"), 1, 0},
+		{"not in the second run of head", body("1", "1", "1"), body("2", "1"), 0, 1},
+		{"base does it as well", body("1", "1", "2"), body("2", "2"), 0, 1},
+		{"base does it later", body("1", "1", "1", "2", "1"), body("2", "2", "2", "2"), 0, 1},
+		{"not in the last run of head", body("1", "1", "1", "1", "1"), body("2", "2", "2", "1"), 0, 1},
+	}
+	for _, tt := range tests {
+		sure, unstable := Decide(tt.base, tt.head)
+		if len(sure) != tt.sure || len(unstable) != tt.unstable {
+			t.Errorf("%s: %d sure and %d unstable, want %d and %d", tt.name, len(sure), len(unstable), tt.sure, tt.unstable)
+		}
 	}
 }
 
@@ -393,5 +412,56 @@ func TestDoubtful(t *testing.T) {
 	other.body = "2"
 	if found := Compare(play(0, random), play(0, random), play(0, other)); len(found) != 1 || !found[0].Doubtful {
 		t.Errorf("random query: %+v", found)
+	}
+}
+
+func TestLateWorkThatSlipped(t *testing.T) {
+	// The audit entry of the first request, late in every run.
+	const audit = "INSERT INTO audit (action) VALUES ($1)"
+	late := func(r Run, q pgwire.Query, step int, at time.Duration) Run {
+		q.Start = r.Started.Add(at)
+		e := observe.Event{Source: "pg", Query: &q, Late: true}
+		if step < 0 {
+			r.Stray = append(r.Stray, e)
+		} else {
+			e.Late = step == 0
+			r.Results[0].Steps[step].Events = append(r.Results[0].Steps[step].Events, e)
+		}
+		return r
+	}
+	three := func() []answer { return []answer{ok("1"), ok("1"), ok("1")} }
+	// play sends the requests at 1s, 2s and 3s.
+	normal := func(action string) Run {
+		return late(play(0, three()...), q(audit, "INSERT 0 1", action), 0, 1100*time.Millisecond)
+	}
+	stray := func(action string) Run {
+		return late(play(0, three()...), q(audit, "INSERT 0 1", action), -1, 1900*time.Millisecond)
+	}
+	next := func(action string) Run {
+		return late(play(0, three()...), q(audit, "INSERT 0 1", action), 1, 2100*time.Millisecond)
+	}
+	tests := []struct {
+		name              string
+		base, again, head Run
+		want              []finding.Kind
+	}{
+		{"between two requests", normal("a"), stray("a"), normal("a"), nil},
+		{"during the next request", normal("a"), normal("a"), next("a"), nil},
+		{"in both base runs", stray("a"), next("a"), normal("a"), nil},
+		{"with another value", stray("a"), normal("a"), next("b"), []finding.Kind{finding.WriteValue}},
+		{"really gone", normal("a"), stray("a"), play(0, three()...), []finding.Kind{finding.WriteLost}},
+		{"much later is something else", normal("a"), normal("a"), late(play(0, three()...), q(audit, "INSERT 0 1", "a"), -1, 3500*time.Millisecond), []finding.Kind{finding.WriteLost}},
+	}
+	for _, tt := range tests {
+		var got []finding.Kind
+		for _, f := range Compare(tt.base, tt.again, tt.head) {
+			got = append(got, f.Kind)
+			if f.Step != 1 {
+				t.Errorf("%s: found at request %d", tt.name, f.Step)
+			}
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: got %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }

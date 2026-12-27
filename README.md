@@ -167,7 +167,8 @@ scenarios:
 Requests are sent one at a time, so a query belongs to the request during which it
 started. A step is over once no query is running, no transaction is open and nothing
 happened for 50 ms, or after 2 s. `settle: { quiet: 100ms, limit: 5s }` changes that.
-Work that starts later than that is assigned to the wrong request or to none.
+Background work that
+starts even later is still recognized when it was on time in at least one other run.
 
 There are JSON Schemas for both files in [schema](schema), and complete projects in
 [examples](examples).

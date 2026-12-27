@@ -150,8 +150,9 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		}
 	}
 	r.Warnings = append(r.Warnings, compare.Unreliable(runs[0], runs[1])...)
-	found := compare.Compare(runs[0], runs[1], runs[2])
-	if len(found) == 0 {
+	bases, heads := []compare.Run{runs[0], runs[1]}, []compare.Run{runs[2]}
+	sure, _ := compare.Decide(bases, heads)
+	if len(sure) == 0 {
 		return r, nil
 	}
 	_, _ = fmt.Fprintln(c.stderr, "confirming the differences...")
@@ -160,16 +161,16 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	if err != nil {
 		return nil, err
 	}
-	sure, unstable := compare.Confirm(found, compare.Compare(runs[0], more[1], more[0]), compare.Compare(more[1], runs[1], runs[2]))
-	if slices.ContainsFunc(sure, func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
+	heads, bases = append(heads, more[0]), append(bases, more[1])
+	sure, unstable := compare.Decide(bases, heads)
+	if slices.ContainsFunc(append(slices.Clone(sure), unstable...), func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
 		_, _ = fmt.Fprintln(c.stderr, "the scenarios involve chance, running them more often...")
-		extra, err := c.execute(ctx, c.version("head-3", head, h), c.version("head-4", head, h), c.version("base-4", base, first), c.version("base-5", base, first))
+		more, err := c.execute(ctx, c.version("head-3", head, h), c.version("head-4", head, h), c.version("base-4", base, first), c.version("base-5", base, first))
 		if err != nil {
 			return nil, err
 		}
-		var dropped []finding.Finding
-		sure, dropped = compare.Confirm(sure, compare.Compare(runs[0], extra[2], extra[0]), compare.Compare(extra[3], extra[2], extra[1]))
-		unstable = append(unstable, dropped...)
+		heads, bases = append(heads, more[0], more[1]), append(bases, more[2], more[3])
+		sure, unstable = compare.Decide(bases, heads)
 	}
 	r.Findings, r.Unstable = append(r.Findings, sure...), append(r.Unstable, unstable...)
 	for _, f := range r.Findings {
@@ -204,7 +205,7 @@ func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compa
 		go func() {
 			d := driver.Driver{URL: v.inst.URL, Collector: collectors[i], Quiet: c.cfg.Settle.Quiet, Limit: c.cfg.Settle.Limit}
 			results, err := d.Run(ctx, c.scenarios)
-			runs[i] = compare.Run{Started: v.seeded, Results: results}
+			runs[i] = compare.Run{Started: v.seeded, Results: results, Stray: collectors[i].Events(observe.NoStep)}
 			errs <- err
 		}()
 	}
