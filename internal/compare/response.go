@@ -24,22 +24,29 @@ type noise struct {
 	order    map[string]bool // elements come in any order
 	// random values that are not references to a known record
 	random map[string]bool
+	// chance is set when something meaningful is random, not just a token
+	chance bool
 }
 
-func compareResponse(base, again, head driver.Response, learn, judge *pair, out *collector) {
+// compareResponse reports whether the response of base depends on chance.
+func compareResponse(base, again, head driver.Response, learn, judge *pair, out *collector) (chance bool) {
 	if base.Err != nil || again.Err != nil {
-		return // nothing reliable to compare with
+		return false // nothing reliable to compare with
 	}
 	if head.Err != nil {
 		out.add(finding.NoAnswer, "", strconv.Itoa(base.Status), head.Err.Error(), true)
-		return
+		return false
 	}
 	if base.Status != again.Status {
-		return
+		return true
 	}
 	if base.Status != head.Status {
-		out.add(finding.Status, "", strconv.Itoa(base.Status), strconv.Itoa(head.Status), false)
-		return // another answer altogether, its fields say nothing new
+		kind := finding.Status
+		if base.Status >= http.StatusBadRequest && head.Status < http.StatusBadRequest {
+			kind = finding.Succeeds
+		}
+		out.add(kind, "", strconv.Itoa(base.Status), strconv.Itoa(head.Status), false)
+		return false // another answer altogether, its fields say nothing new
 	}
 	compareHeaders(base.Header, again.Header, head.Header, judge, out)
 
@@ -51,11 +58,12 @@ func compareResponse(base, again, head driver.Response, learn, judge *pair, out 
 			x, y := firstDifference(string(base.Body), string(head.Body))
 			out.add(finding.Body, "", x, y, false)
 		}
-		return
+		return false
 	}
 	n := &noise{value: map[string]bool{}, presence: map[string]bool{}, order: map[string]bool{}, random: map[string]bool{}}
 	n.learn(learn, "$", "", b, a)
 	(&jsonDiff{judge, n, out}).diff("$", "", b, h)
+	return n.chance || len(n.presence) > 0
 }
 
 func parseJSON(body []byte) (any, bool) {
@@ -124,6 +132,7 @@ func (n *noise) learn(p *pair, path, name string, x, y any) {
 	default:
 		if s, t := leaf(x), leaf(y); !p.same(name, s, t) {
 			n.value[path], n.random[path] = true, true
+			n.chance = n.chance || !isNonce(s)
 		} else if s != t && p.ids[s][t] {
 			n.value[path] = true
 		}
@@ -253,6 +262,19 @@ func (d *jsonDiff) canonical(path, name string, v any, first bool) string {
 		}
 	}
 	return typeOf(v) + strconv.Quote(text)
+}
+
+// isNonce recognizes tokens and short codes. They are random by design and
+// nothing depends on their value.
+func isNonce(s string) bool {
+	if len(s) < 8 || strings.ContainsAny(s, " \t\n") {
+		return false
+	}
+	has := func(from, to byte) bool {
+		return strings.IndexFunc(s, func(r rune) bool { return r >= rune(from) && r <= rune(to) }) >= 0
+	}
+	lower, upper, digit := has('a', 'z'), has('A', 'Z'), has('0', '9')
+	return digit && (lower || upper) || lower && upper && !strings.ContainsAny(s, "-_./")
 }
 
 func typeOf(v any) string {

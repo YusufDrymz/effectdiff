@@ -5,6 +5,8 @@
 package compare
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/driver"
@@ -23,9 +25,12 @@ func Compare(base, again, head Run) []finding.Finding {
 	return both(diff(base, again, head), diff(again, base, head))
 }
 
-// Confirm splits findings by whether a second run of head shows them too.
-func Confirm(first, second []finding.Finding) (sure, unstable []finding.Finding) {
-	sure = both(first, second)
+// Confirm splits findings by whether further comparisons show them too.
+func Confirm(first []finding.Finding, further ...[]finding.Finding) (sure, unstable []finding.Finding) {
+	sure = first
+	for _, other := range further {
+		sure = both(sure, other)
+	}
 	seen := keys(sure)
 	for _, f := range first {
 		if !seen[f.Key()] {
@@ -62,6 +67,7 @@ func diff(base, again, head Run) []finding.Finding {
 		if i >= len(h) {
 			break
 		}
+		chance := false // carries over, later requests build on earlier ones
 		for j := range scenario.steps {
 			if j >= len(h[i].steps) {
 				break // head stopped here, the step before shows why
@@ -73,7 +79,10 @@ func diff(base, again, head Run) []finding.Finding {
 			if i < len(a) && j < len(a[i].steps) {
 				second = a[i].steps[j]
 			}
-			compareStep(scenario.steps[j], second, h[i].steps[j], noiseIDs, ids, out)
+			chance = compareStep(scenario.steps[j], second, h[i].steps[j], noiseIDs, ids, out) || chance
+			for k := range out.findings {
+				out.findings[k].Doubtful = chance
+			}
 			all = append(all, out.findings...)
 		}
 	}
@@ -81,11 +90,13 @@ func diff(base, again, head Run) []finding.Finding {
 	return all
 }
 
-func compareStep(base, again, head *step, noiseIDs, ids identities, out *collector) {
+// compareStep reports whether chance plays a role in what the step does.
+func compareStep(base, again, head *step, noiseIDs, ids identities, out *collector) (chance bool) {
 	learn := &pair{a: base, b: again, ids: noiseIDs}
 	judge := &pair{a: base, b: head, ids: ids}
-	compareResponse(base.response, again.response, head.response, learn, judge, out)
+	chance = compareResponse(base.response, again.response, head.response, learn, judge, out)
 	compareQueries(base, again, head, learn, judge, out)
+	return chance || slices.ContainsFunc(base.reads, func(q *query) bool { return strings.Contains(q.text, "random ( )") })
 }
 
 // collector gathers the findings of one step. The same difference in several

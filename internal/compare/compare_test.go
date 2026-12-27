@@ -120,6 +120,7 @@ func TestResponses(t *testing.T) {
 	check(t, []comparisonTest{
 		{"same", one(ok(`{"a":[1,{"b":null}]}`)), nil, one(ok(`{"a":[1, {"b":null}]}`)), nil},
 		{"status", one(ok(`{"a":1}`)), nil, one(answer{status: 500, body: "oops"}), []string{"status: status 200 → 500"}},
+		{"a new endpoint", one(answer{status: 404}), nil, one(ok("1")), []string{"succeeds: succeeds now: status 404 → 200"}},
 		{"status varies in base", one(ok("")), one(answer{status: 503}), one(answer{status: 500}), nil},
 		{"no answer", one(ok("")), nil, one(answer{err: fmt.Errorf("EOF")}), []string{"no_answer: no answer: EOF"}},
 		{
@@ -350,5 +351,38 @@ func TestDecode(t *testing.T) {
 		if s := strings.Join(got, "|"); s != tt.want {
 			t.Errorf("oid %d: %q, want %q", tt.in.OID, s, tt.want)
 		}
+	}
+}
+
+func TestDoubtful(t *testing.T) {
+	tests := []struct {
+		name        string
+		base, again string
+		want        bool
+	}{
+		{"nothing random", `{"a":"x"}`, `{"a":"x"}`, false},
+		{"token", `{"a":"x","t":"QzzPq1mSoFNA"}`, `{"a":"x","t":"b7Yk2mSoXNc"}`, false},
+		{"time", `{"a":"x","t":"NOW"}`, `{"a":"x","t":"NOW"}`, false},
+		{"random text", `{"a":"x","t":"What is a join?"}`, `{"a":"x","t":"What is an index?"}`, true},
+		{"random number", `{"a":"x","t":3}`, `{"a":"x","t":4}`, true},
+		{"random length", `{"a":"x","t":[1]}`, `{"a":"x","t":[1,1]}`, true},
+	}
+	for _, tt := range tests {
+		// The second request has the difference, chance in the first one counts.
+		found := Compare(play(0, ok(tt.base), ok("1")), play(time.Minute, ok(tt.again), ok("1")), play(2*time.Minute, ok(tt.base), ok("2")))
+		if len(found) != 1 || found[0].Doubtful != tt.want {
+			t.Errorf("%s: %+v", tt.name, found)
+		}
+	}
+	// A random pick that comes back empty is a difference, but needs more runs.
+	pick := Compare(play(0, ok(`[{"t":"What?"}]`)), play(0, ok(`[{"t":"Why?"}]`)), play(0, ok(`[]`)))
+	if len(pick) != 1 || pick[0].Kind != finding.ListLength || !pick[0].Doubtful {
+		t.Errorf("random pick: %+v", pick)
+	}
+	random := ok("1", q("SELECT id FROM q ORDER BY random() LIMIT 1", "SELECT 1"))
+	other := random
+	other.body = "2"
+	if found := Compare(play(0, random), play(0, random), play(0, other)); len(found) != 1 || !found[0].Doubtful {
+		t.Errorf("random query: %+v", found)
 	}
 }

@@ -26,6 +26,7 @@ type Kind string
 // The kinds of differences.
 const (
 	Status        Kind = "status"         // another status code
+	Succeeds      Kind = "succeeds"       // a request that was refused works now
 	NoAnswer      Kind = "no_answer"      // the request got no response any more
 	FieldMissing  Kind = "field_missing"  // a field of the response is gone
 	FieldNull     Kind = "field_null"     // a field is null now
@@ -78,6 +79,9 @@ type Finding struct {
 	Count int `json:"count"`
 	// Fingerprint stays the same as long as the difference does.
 	Fingerprint string `json:"fingerprint"`
+	// Doubtful differences come from a scenario that involves chance. They need
+	// more runs before they mean anything.
+	Doubtful bool `json:"-"`
 }
 
 // Key identifies the place of a difference, whatever the values are.
@@ -109,6 +113,7 @@ func (f Finding) Text() string {
 	change := f.Base + " → " + f.Head
 	text := map[Kind]string{
 		Status:        "status " + change,
+		Succeeds:      "succeeds now: status " + change,
 		NoAnswer:      "no answer: " + f.Head,
 		FieldMissing:  f.Subject + " is gone, was " + f.Base,
 		FieldNull:     f.Subject + " is null, was " + f.Base,
