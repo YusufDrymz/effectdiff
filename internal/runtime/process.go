@@ -30,6 +30,11 @@ func startProcess(reg *cleanup.Registry, p process) (*process, error) {
 	cmd := proc.Shell(p.line)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = p.dir, p.env, out, out
 	proc.SetGroup(cmd)
+	open, release, err := proc.Gate(cmd)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -40,6 +45,7 @@ func startProcess(reg *cleanup.Registry, p process) (*process, error) {
 		_ = cmd.Wait()
 		return nil, err
 	}
+	open()
 	go func() {
 		p.err = cmd.Wait()
 		// The shell is gone, what it left in the background goes too.

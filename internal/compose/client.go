@@ -122,6 +122,11 @@ func (c *client) run(ctx context.Context, reg *cleanup.Registry, log io.Writer, 
 		return nil
 	}
 	cmd.WaitDelay = time.Second
+	open, release, err := proc.Gate(cmd)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -132,6 +137,7 @@ func (c *client) run(ctx context.Context, reg *cleanup.Registry, log io.Writer, 
 		return err
 	}
 	defer reg.Drop(id)
+	open()
 	err = cmd.Wait()
 	if ctx.Err() != nil {
 		return ctx.Err()
