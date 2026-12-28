@@ -52,6 +52,7 @@ const (
 	QueryError    Kind = "query_error"    // a statement fails now
 	Tests         Kind = "tests"          // the tests of the project fail now
 	Queries       Kind = "queries"        // other statements, no visible effect
+	ColumnNew     Kind = "column_new"     // a table has one more column
 	CallLost      Kind = "call_lost"      // another service is not called any more
 	CallNew       Kind = "call_new"       // another service is called that was not before
 	CallCount     Kind = "call_count"     // it is called more or less often
@@ -61,7 +62,7 @@ const (
 var severities = map[Kind]Severity{
 	Status: Breaking, NoAnswer: Breaking, Stops: Breaking, FieldMissing: Breaking, FieldNull: Breaking, FieldType: Breaking,
 	Identity: Breaking, WriteLost: Breaking, Tests: Breaking,
-	FieldNew: Info, ListOrder: Info, HeaderNew: Info, Queries: Info,
+	FieldNew: Info, ColumnNew: Info, ListOrder: Info, HeaderNew: Info, Queries: Info,
 }
 
 // Severity returns the severity of a kind, Warning unless listed otherwise.
@@ -130,7 +131,7 @@ func (f Finding) TextIn(m *i18n.Messages) string {
 		Body: t.Body, HeaderMissing: t.HeaderMissing, HeaderNew: t.HeaderNew, Header: t.Header, Identity: t.Identity,
 		WriteLost: t.WriteLost, WriteNew: t.WriteNew, WriteChanged: t.WriteChanged, WriteValue: t.WriteValue,
 		WriteRows: t.WriteRows, Repeated: t.Repeated, QueryError: t.QueryError, Tests: t.Tests, Queries: t.Queries,
-		CallLost: t.CallLost, CallNew: t.CallNew, CallCount: t.CallCount, CallValue: t.CallValue,
+		ColumnNew: t.ColumnNew, CallLost: t.CallLost, CallNew: t.CallNew, CallCount: t.CallCount, CallValue: t.CallValue,
 	}[f.Kind], "subject", f.Subject, "base", f.Base, "head", f.Head)
 	if f.Count > 1 {
 		text += " " + m.N(t.Times, f.Count)

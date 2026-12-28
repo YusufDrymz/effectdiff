@@ -107,7 +107,7 @@ type FindingText struct {
 	Status, Succeeds, NoAnswer, FieldMissing, FieldNull, FieldType, FieldNew, Value string
 	ListLength, ListOrder, Body, HeaderMissing, HeaderNew, Header, Identity         string
 	WriteLost, WriteNew, WriteChanged, WriteValue, WriteRows, Repeated, QueryError  string
-	Tests, Queries, CallLost, CallNew, CallCount, CallValue, Stops                  string
+	Tests, Queries, ColumnNew, CallLost, CallNew, CallCount, CallValue, Stops       string
 	Times                                                                           Plural
 }
 

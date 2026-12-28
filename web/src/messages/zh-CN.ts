@@ -88,6 +88,7 @@ export const zhCN: Messages = {
     query_error: '有一条语句现在执行失败',
     tests: '项目的测试现在失败了',
     queries: '语句不同，结果相同',
+    column_new: '{subject} 是新增的列',
     call_lost: '不再调用 {subject}',
     call_new: '现在会调用 {subject}',
     call_count: '{subject} 的调用次数变了',

@@ -88,6 +88,7 @@ export const ja: Messages = {
     query_error: 'SQL 文がエラーになるようになりました',
     tests: 'プロジェクトのテストが失敗するようになりました',
     queries: 'SQL 文は異なりますが、結果は同じです',
+    column_new: '{subject} は新しい列です',
     call_lost: '{subject} が呼び出されなくなりました',
     call_new: '{subject} が呼び出されるようになりました',
     call_count: '{subject} の呼び出し回数が変わりました',

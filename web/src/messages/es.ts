@@ -91,6 +91,7 @@ export const es: Messages = {
     query_error: 'Una consulta ahora falla',
     tests: 'Los tests del proyecto ahora fallan',
     queries: 'Otras consultas, mismo resultado',
+    column_new: '{subject} es una columna nueva',
     call_lost: '{subject} ya no se llama',
     call_new: '{subject} ahora se llama',
     call_count: '{subject} se llama otro número de veces',

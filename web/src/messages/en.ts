@@ -94,6 +94,7 @@ export const en = {
     query_error: 'A statement fails now',
     tests: 'The tests of the project fail now',
     queries: 'Other statements, same result',
+    column_new: '{subject} is a new column',
     call_lost: '{subject} is not called any more',
     call_new: '{subject} is called now',
     call_count: '{subject} is called more or less often',

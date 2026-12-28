@@ -91,6 +91,7 @@ export const de: Messages = {
     query_error: 'Ein Statement schlägt jetzt fehl',
     tests: 'Die Tests des Projekts schlagen jetzt fehl',
     queries: 'Andere Statements, gleiches Ergebnis',
+    column_new: '{subject} ist eine neue Spalte',
     call_lost: '{subject} wird nicht mehr aufgerufen',
     call_new: '{subject} wird jetzt aufgerufen',
     call_count: '{subject} wird anders oft aufgerufen',

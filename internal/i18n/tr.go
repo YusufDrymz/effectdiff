@@ -236,6 +236,7 @@ Her komutta geçen flag:
 		QueryError:    "sorgu hata veriyor: {head}: {subject}",
 		Tests:         "testler base ile geçiyor, head ile başarısız: {head}",
 		Queries:       "sorgular değişti: {base} → {head}",
+		ColumnNew:     "{subject} yeni bir kolon: {head}",
 		CallLost:      "{subject} artık çağrılmıyor",
 		CallNew:       "{subject} artık çağrılıyor",
 		CallCount:     "{subject}: çağrı sayısı {head}, önceden {base}",

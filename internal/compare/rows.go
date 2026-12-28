@@ -97,8 +97,12 @@ func compareRows(base, again, head *step, learn, judge *pair, out *collector) {
 			}
 			subject := m[0].table + "." + name
 			switch {
+			case !inBase && !hasColumn(m[0].row, name):
+				out.add(finding.ColumnNew, subject, "", y.String(), true)
 			case !inBase:
 				out.add(finding.WriteValue, subject, "unchanged", y.String(), false)
+			case !inHead && !hasColumn(m[1].row, name):
+				out.add(finding.WriteValue, subject, x.String(), "no such column", false)
 			case !inHead:
 				out.add(finding.WriteValue, subject, x.String(), "unchanged", false)
 			case !x.null && refersToRecord(name, x.text):
@@ -142,6 +146,12 @@ func compareRows(base, again, head *step, learn, judge *pair, out *collector) {
 	for _, table := range slices.Sorted(maps.Keys(statements)) {
 		out.add(finding.Queries, table, texts(statements[table][0]), texts(statements[table][1]), false)
 	}
+}
+
+// hasColumn reports whether the table has the column in this version.
+func hasColumn(r *observe.RowChange, name string) bool {
+	is := func(c observe.Column) bool { return c.Name == name }
+	return slices.ContainsFunc(r.New, is) || slices.ContainsFunc(r.Old, is)
 }
 
 func byName(values []value) map[string]value {

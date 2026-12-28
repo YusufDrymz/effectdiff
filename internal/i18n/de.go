@@ -235,6 +235,7 @@ Flag aller Befehle:
 		QueryError:    "Statement schlägt fehl: {head}: {subject}",
 		Tests:         "die Tests laufen mit base durch und scheitern mit head: {head}",
 		Queries:       "Statements geändert: {base} → {head}",
+		ColumnNew:     "{subject} ist eine neue Spalte: {head}",
 		CallLost:      "{subject} wird nicht mehr aufgerufen",
 		CallNew:       "{subject} wird jetzt aufgerufen",
 		CallCount:     "{subject} wird {head}-mal aufgerufen, vorher {base}-mal",

@@ -89,6 +89,7 @@ export const tr: Messages = {
     query_error: 'Bir sorgu artık hata veriyor',
     tests: 'Projenin testleri artık başarısız',
     queries: 'Sorgular farklı, sonuç aynı',
+    column_new: '{subject} yeni bir kolon',
     call_lost: '{subject} artık çağrılmıyor',
     call_new: '{subject} artık çağrılıyor',
     call_count: '{subject}: çağrı sayısı değişti',

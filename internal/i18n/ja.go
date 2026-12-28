@@ -235,6 +235,7 @@ var ja = Messages{
 		QueryError:    "SQL 文がエラー: {head}: {subject}",
 		Tests:         "テストは base で成功し head で失敗します: {head}",
 		Queries:       "SQL 文が変わりました: {base} → {head}",
+		ColumnNew:     "{subject} は新しい列です: {head}",
 		CallLost:      "{subject} が呼び出されなくなりました",
 		CallNew:       "{subject} が呼び出されるようになりました",
 		CallCount:     "{subject} の呼び出しは {head} 回（以前は {base}）",

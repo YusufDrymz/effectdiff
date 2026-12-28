@@ -1,9 +1,11 @@
 package compare
 
 import (
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/YusufDrymz/effectdiff/internal/finding"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 )
@@ -129,5 +131,51 @@ func TestKeysLikeOtherNumbers(t *testing.T) {
 	}
 	if got := Compare(run("2"), run("2"), run("1")); len(got) != 0 {
 		t.Errorf("a generated key is a difference: %+v", got)
+	}
+}
+
+func TestNewColumns(t *testing.T) {
+	old, now := inserted("orders", "id", "1", "total", "5"), inserted("orders", "id", "1", "total", "5", "sent_at", "")
+	now.New[2].Null = true
+	flag := updated("orders", columns("id", "1", "paid", "f"), columns("id", "1", "paid", "t"))
+	check(t, []comparisonTest{
+		{"insert", storing(old), nil, storing(now), []string{"column_new: orders.sent_at is a new column: NULL"}},
+		{"update", storing(updated("orders", columns("id", "1"), columns("id", "1"))), nil, storing(flag), []string{"column_new: orders.paid is a new column: t"}},
+		{"column is not written any more", storing(now), nil, storing(old), []string{"write_value: orders.sent_at gets another value: NULL → no such column"}},
+	})
+}
+
+// A service that writes what it collected every few seconds does so during
+// another request in every run.
+func TestPeriodicWrites(t *testing.T) {
+	flush := q("INSERT INTO stats (n) VALUES ($1)", "INSERT 0 1", 1)
+	run := func(at, steps int, late bool) Run {
+		answers := make([]answer, steps)
+		for i := range answers {
+			answers[i] = answer{status: 200, body: "{}", rows: []observe.RowChange{}}
+			if i == at {
+				answers[i].queries, answers[i].rows = []pgwire.Query{flush}, []observe.RowChange{inserted("stats", "id", "1", "n", "1")}
+			}
+		}
+		r := play(0, answers...)
+		for _, s := range r.Results[0].Steps {
+			for i := range s.Events {
+				s.Events[i].Late = late
+			}
+		}
+		return r
+	}
+	find := func(base, head Run) int {
+		found, _ := Decide([]Run{base, base}, []Run{head})
+		return len(slices.DeleteFunc(found, func(f finding.Finding) bool { return f.Severity == finding.Info }))
+	}
+	if n := find(run(1, 5, true), run(4, 5, true)); n != 0 {
+		t.Errorf("a write at another moment gives %d findings", n)
+	}
+	if n := find(run(1, 5, true), run(-1, 5, true)); n == 0 {
+		t.Error("a write that is gone from the whole run is not found")
+	}
+	if n := find(run(1, 5, false), run(4, 5, false)); n == 0 {
+		t.Error("a write of the request itself that moved is not found")
 	}
 }

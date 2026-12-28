@@ -235,6 +235,7 @@ Flags of every command:
 		QueryError:    "statement fails: {head}: {subject}",
 		Tests:         "the tests pass with base and fail with head: {head}",
 		Queries:       "statements changed: {base} → {head}",
+		ColumnNew:     "{subject} is a new column: {head}",
 		CallLost:      "{subject} is not called any more",
 		CallNew:       "{subject} is called now",
 		CallCount:     "{subject} is called {head} times, was {base}",

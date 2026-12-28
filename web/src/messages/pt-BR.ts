@@ -91,6 +91,7 @@ export const ptBR: Messages = {
     query_error: 'Uma consulta agora falha',
     tests: 'Os testes do projeto agora falham',
     queries: 'Outras consultas, mesmo resultado',
+    column_new: '{subject} é uma coluna nova',
     call_lost: '{subject} não é mais chamado',
     call_new: '{subject} agora é chamado',
     call_count: '{subject} é chamado outro número de vezes',

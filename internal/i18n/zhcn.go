@@ -235,6 +235,7 @@ var zhCN = Messages{
 		QueryError:    "语句执行失败：{head}：{subject}",
 		Tests:         "测试在 base 通过，在 head 失败：{head}",
 		Queries:       "语句变了：{base} → {head}",
+		ColumnNew:     "{subject} 是新增的列：{head}",
 		CallLost:      "不再调用 {subject}",
 		CallNew:       "现在会调用 {subject}",
 		CallCount:     "{subject} 调用 {head} 次，原为 {base}",

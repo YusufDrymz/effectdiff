@@ -467,7 +467,7 @@ func TestLateWorkThatSlipped(t *testing.T) {
 		{"in both base runs", stray("a"), next("a"), normal("a"), nil},
 		{"with another value", stray("a"), normal("a"), next("b"), []finding.Kind{finding.WriteValue}},
 		{"really gone", normal("a"), stray("a"), play(0, three()...), []finding.Kind{finding.WriteLost}},
-		{"much later is something else", normal("a"), normal("a"), late(play(0, three()...), q(audit, "INSERT 0 1", "a"), -1, 3500*time.Millisecond), []finding.Kind{finding.WriteLost}},
+		{"much later, but still written", normal("a"), normal("a"), late(play(0, three()...), q(audit, "INSERT 0 1", "a"), -1, 3500*time.Millisecond), nil},
 	}
 	for _, tt := range tests {
 		var got []finding.Kind

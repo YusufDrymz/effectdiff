@@ -235,6 +235,7 @@ Flag de todos los comandos:
 		QueryError:    "la consulta falla: {head}: {subject}",
 		Tests:         "los tests pasan con base y fallan con head: {head}",
 		Queries:       "cambiaron las consultas: {base} → {head}",
+		ColumnNew:     "{subject} es una columna nueva: {head}",
 		CallLost:      "{subject} ya no se llama",
 		CallNew:       "{subject} ahora se llama",
 		CallCount:     "{subject}: llamadas {head}, antes {base}",

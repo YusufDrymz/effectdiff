@@ -129,6 +129,7 @@ func diff(base, again, head Run) []finding.Finding {
 			all = append(all, stops(scenario, h[i], all, random)...)
 		}
 	}
+	all = dropMoved(all, base, head, b, h)
 	finding.Sort(all)
 	return all
 }

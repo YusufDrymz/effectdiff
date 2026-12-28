@@ -89,7 +89,9 @@ func load(r Run) []loaded {
 			slices.SortStableFunc(events, func(a, b observe.Event) int { return a.Start().Compare(b.Start()) })
 			for _, e := range events {
 				if e.Row != nil {
-					st.stored = append(st.stored, names.rename(loadRow(e.Row), e.Source))
+					item := names.rename(loadRow(e.Row), e.Source)
+					item.late = e.Late
+					st.stored = append(st.stored, item)
 					continue
 				}
 				if e.Call != nil {
