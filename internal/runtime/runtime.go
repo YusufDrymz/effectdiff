@@ -22,8 +22,13 @@ type Spec struct {
 	LogDir  string
 	Service config.Service
 	Vars    map[string]string // addresses of the dependencies
+	Extra   []string          // variables that the config can override
+	Mounts  []Mount           // for a container, read-only
 	Image   string            // name of the version whose image to run, empty: Name
 }
+
+// Mount makes a directory of this machine visible in a container.
+type Mount struct{ From, To string }
 
 // Instance is a running service that answered its readiness check.
 type Instance struct {
@@ -106,7 +111,7 @@ func startCommand(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Insta
 	if err != nil {
 		return nil, err
 	}
-	env, err := serviceEnv(svc.Env, vars)
+	env, err := spec.serviceEnv(vars)
 	if err != nil {
 		return nil, err
 	}
@@ -143,14 +148,14 @@ func (s Spec) logFile(step string) string {
 // as migrations. It has no port yet.
 func (s Spec) Env(vars map[string]string) ([]string, error) {
 	s.Vars = vars
-	return serviceEnv(s.Service.Env, s.vars(0))
+	return s.serviceEnv(s.vars(0))
 }
 
-// serviceEnv returns PORT and the configured variables. PORT comes first so the
-// config can override it.
-func serviceEnv(env, vars map[string]string) ([]string, error) {
-	out := []string{"PORT=" + vars[config.PortVar]}
-	for name, value := range env {
+// serviceEnv returns PORT, the extra and the configured variables. The latter
+// come last so the config can override the others.
+func (s Spec) serviceEnv(vars map[string]string) ([]string, error) {
+	out := append([]string{"PORT=" + vars[config.PortVar]}, s.Extra...)
+	for name, value := range s.Service.Env {
 		v, err := config.Expand(value, vars)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)

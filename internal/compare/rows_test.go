@@ -89,3 +89,20 @@ func TestStepsShowStoredRows(t *testing.T) {
 		t.Errorf("got %+v", rows)
 	}
 }
+
+func TestLateRowsBelongToTheirRequest(t *testing.T) {
+	audit := inserted("audit", "id", "1")
+	run := func(first, second []observe.RowChange) Run {
+		r := play(0, answer{status: 200, body: "{}", rows: first}, answer{status: 200, body: "{}", rows: second})
+		for _, s := range r.Results[0].Steps {
+			for i := range s.Events {
+				s.Events[i].Late = true
+			}
+		}
+		return r
+	}
+	usual, slow := run([]observe.RowChange{audit}, []observe.RowChange{}), run([]observe.RowChange{}, []observe.RowChange{audit})
+	if got, _ := Decide([]Run{usual, usual}, []Run{slow}); len(got) != 0 {
+		t.Errorf("a slow write is a difference: %+v", got)
+	}
+}

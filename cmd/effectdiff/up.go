@@ -9,6 +9,7 @@ import (
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/source"
 )
@@ -19,7 +20,7 @@ func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	file := fs.String("config", config.DefaultFile, "config `file`")
 	base := fs.String("base", "", "`ref` to compare against (default: the default branch)")
 	head := fs.String("head", "", "`ref` with the change (default: the working tree, uncommitted changes included)")
-	queries := fs.Bool("queries", false, "print every SQL statement the services run")
+	queries := fs.Bool("queries", false, "print every SQL statement and every call the services make")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -59,11 +60,17 @@ func compareUp(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, r
 	}
 	_, _ = fmt.Fprintln(stderr, "starting base and head...")
 
+	shared, err := prepareOutgoing(cfg, stateOf(filepath.Join(opts.Dir, config.DefaultFile)), opts.WorkDir, false)
+	if err != nil {
+		return err
+	}
 	versions := []*version{
 		newVersion("base", base, runID, cfg, opts.WorkDir, stderr),
 		newVersion("head", head, runID, cfg, opts.WorkDir, stderr),
 	}
 	for _, v := range versions {
+		v.outgoing = shared
+		v.onCall = func(_ string, c observe.Call) { stdout.call(v.spec.Name, c) }
 		v.onQuery = func(_ string, q pgwire.Query) { stdout.query(v.spec.Name, q) }
 		// Runs before the registry stops the service, which must not matter: a
 		// service that loses its database is stopped a moment later anyway.

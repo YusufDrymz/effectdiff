@@ -119,6 +119,9 @@ func withLive(ctx context.Context, cfg *config.Config, opts source.Options, stde
 			return err
 		}
 		v := newVersion("head", tree, runID, cfg, workDir, stderr)
+		if v.outgoing, err = prepareOutgoing(cfg, stateOf(filepath.Join(opts.Dir, config.DefaultFile)), workDir, false); err != nil {
+			return err
+		}
 		defer v.close()
 		events := &observe.Collector{Busy: v.busy}
 		v.onQuery = events.AddQuery

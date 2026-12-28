@@ -23,6 +23,7 @@ func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	fs.SetOutput(stderr)
 	file := fs.String("config", config.DefaultFile, "config `file`")
 	ref := fs.String("ref", "", "`ref` to run (default: the working tree, uncommitted changes included)")
+	record := fs.Bool("record", false, "call the services with \"mode: recorded\" for real and keep their answers")
 	fs.Usage = func() {
 		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff trace [flags] [scenario file...]\n\nWithout files it runs the scenarios of the config.")
 		fs.PrintDefaults()
@@ -40,7 +41,18 @@ func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	err = withRun(func(reg *cleanup.Registry, runID, workDir string) error {
 		opts := source.Options{Dir: filepath.Dir(*file), Head: *ref, WorkDir: workDir}
-		return trace(ctx, reg, cfg, runID, opts, scenarios, stdout, stderr)
+		shared, err := prepareOutgoing(cfg, stateOf(*file), workDir, *record)
+		if err != nil {
+			return err
+		}
+		if err := trace(ctx, reg, cfg, runID, opts, scenarios, shared, stdout, stderr); err != nil || !*record {
+			return err
+		}
+		if err := errors.Join(stateOf(*file).prepare(), shared.store.Save()); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stderr, "recorded, look through %s and commit it\n", stateOf(*file).recordings())
+		return err
 	})
 	if ctx.Err() != nil {
 		return errors.New("interrupted")
@@ -62,7 +74,7 @@ func loadScenarios(configFile string, cfg *config.Config, files []string) ([]*sc
 	return scenario.Load(filepath.Dir(configFile), cfg.Scenarios, secrets)
 }
 
-func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID string, opts source.Options, scenarios []*scenario.Scenario, stdout, stderr io.Writer) error {
+func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID string, opts source.Options, scenarios []*scenario.Scenario, shared *outgoing, stdout, stderr io.Writer) error {
 	tree, err := source.Head(ctx, reg, opts)
 	if err != nil {
 		return err
@@ -74,7 +86,8 @@ func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID
 	v := newVersion("head", tree, runID, cfg, opts.WorkDir, stderr)
 	defer v.close()
 	events := &observe.Collector{Busy: v.busy, Settled: v.readRows}
-	v.onQuery, v.onRows = events.AddQuery, events.AddRows
+	v.outgoing = shared
+	v.onQuery, v.onRows, v.onCall = events.AddQuery, events.AddRows, events.AddCall
 	if err := startAll(ctx, reg, cfg, []*version{v}); err != nil {
 		return err
 	}

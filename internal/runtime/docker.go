@@ -35,12 +35,16 @@ func buildImage(ctx context.Context, reg *cleanup.Registry, spec Spec) error {
 
 func startContainer(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Instance, error) {
 	svc, name := spec.Service, spec.containerName()
-	env, err := serviceEnv(svc.Env, spec.vars(svc.Port))
+	env, err := spec.serviceEnv(spec.vars(svc.Port))
 	if err != nil {
 		return nil, err
 	}
+	var flags []string
+	for _, m := range spec.Mounts {
+		flags = append(flags, "--mount", "type=bind,readonly,source="+m.From+",target="+m.To)
+	}
 	err = docker.Start(ctx, reg, docker.Container{
-		RunID: spec.RunID, Name: name, Image: spec.imageName(), Port: svc.Port, Env: env,
+		RunID: spec.RunID, Name: name, Image: spec.imageName(), Port: svc.Port, Env: env, Flags: flags,
 	})
 	if err != nil {
 		return nil, dockerError(ctx, err)

@@ -1,6 +1,9 @@
 package observe
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // RowChange is a row that was really written, whatever statement, trigger or
 // cascade did it.
@@ -26,7 +29,10 @@ func (c *Collector) AddRows(source string, changes []RowChange) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	step := len(c.steps) - 1 // NoStep before the first one
+	// The clock of the database is another one, so the statements tell whether the
+	// request did something after its response.
+	late := slices.ContainsFunc(c.events, func(e Event) bool { return e.Step == step && e.Late && e.Query != nil })
 	for _, r := range changes {
-		c.events = append(c.events, Event{Step: step, Source: source, Row: &r})
+		c.events = append(c.events, Event{Step: step, Source: source, Row: &r, Late: late})
 	}
 }

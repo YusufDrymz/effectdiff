@@ -64,6 +64,9 @@ func (s state) secrets() (map[string]string, error) {
 	return out, nil
 }
 
+// recordings of other services are committed, both versions get the same answers.
+func (s state) recordings() string { return filepath.Join(string(s), "recordings") }
+
 func (s state) secretsFile() string { return filepath.Join(string(s), "secrets.yaml") }
 
 func (s state) addSecrets(more map[string]string) error {
@@ -93,10 +96,12 @@ func (s state) prepare() error {
 		return err
 	}
 	ignore := filepath.Join(string(s), ".gitignore")
-	if _, err := os.Stat(ignore); err == nil {
+	const before = "*\n!.gitignore\n!accepted.yaml\n"
+	// One that was edited stays as it is.
+	if data, err := os.ReadFile(ignore); err == nil && string(data) != before {
 		return nil
 	}
-	return os.WriteFile(ignore, []byte("*\n!.gitignore\n!accepted.yaml\n"), 0o644)
+	return os.WriteFile(ignore, []byte(before+"!recordings/\n!recordings/*.json\n"), 0o644)
 }
 
 func (s state) save(r *report) error {

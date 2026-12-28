@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -14,8 +13,8 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/database"
-	"github.com/YusufDrymz/effectdiff/internal/docker"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
+	"github.com/YusufDrymz/effectdiff/internal/observe/httpegress"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -26,6 +25,7 @@ type version struct {
 	spec    runtime.Spec
 	onQuery func(source string, q pgwire.Query)
 	onRows  func(source string, changes []observe.RowChange) // nil: not needed
+	onCall  func(source string, c observe.Call)
 	onError func(error)
 
 	// like is another version with the same checkout, its build is used.
@@ -37,6 +37,8 @@ type version struct {
 
 	databases []*database.Postgres
 	proxies   []*pgwire.Proxy
+	outgoing  *outgoing
+	calls     *httpegress.Proxy
 	watchers  []*watcher
 	closers   []func()
 	inst      *runtime.Instance
@@ -46,13 +48,14 @@ func newVersion(name string, tree source.Tree, runID string, cfg *config.Config,
 	return &version{
 		built:   make(chan struct{}),
 		spec:    runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
+		onCall:  func(string, observe.Call) {},
 		onError: func(err error) { _, _ = fmt.Fprintf(stderr, "warning: %s: %v\n", name, err) },
 	}
 }
 
 // busy reports whether a dependency is still working for the service.
 func (v *version) busy() bool {
-	return slices.ContainsFunc(v.proxies, (*pgwire.Proxy).Busy)
+	return v.calls != nil && v.calls.Busy() || slices.ContainsFunc(v.proxies, (*pgwire.Proxy).Busy)
 }
 
 func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {
@@ -86,6 +89,12 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		}
 		maps.Copy(proxied, db.Vars(addr))
 	}
+	calls, err := v.answerCalls(ctx)
+	if err != nil {
+		return err
+	}
+	maps.Copy(direct, calls)
+	maps.Copy(proxied, calls)
 	env, err := v.spec.Env(direct)
 	if err != nil {
 		return err
@@ -120,6 +129,9 @@ func (v *version) build(ctx context.Context, reg *cleanup.Registry) error {
 
 func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {
 	for _, key := range slices.Sorted(maps.Keys(cfg.Dependencies)) {
+		if config.KindOf(key) != config.Postgres {
+			continue
+		}
 		db, err := database.StartPostgres(ctx, reg, database.Spec{
 			RunID: v.spec.RunID, Version: v.spec.Name, Key: key, Dependency: cfg.Dependencies[key],
 			Dir: v.spec.Dir, LogDir: v.spec.LogDir,
@@ -134,12 +146,7 @@ func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg
 
 // observe puts a proxy in front of db and returns the address for the service.
 func (v *version) observe(ctx context.Context, db *database.Postgres) (string, error) {
-	inContainer := v.spec.Service.Dockerfile != ""
-	listen := func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }
-	if inContainer {
-		listen = func() (net.Listener, error) { return docker.Listen(ctx) }
-	}
-	l, err := listen()
+	l, addr, err := v.listen(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -150,11 +157,6 @@ func (v *version) observe(ctx context.Context, db *database.Postgres) (string, e
 		_ = l.Close()
 		p.Close()
 	})
-	addr := l.Addr().String()
-	if inContainer {
-		_, port, _ := net.SplitHostPort(addr)
-		addr = net.JoinHostPort(docker.HostName, port)
-	}
 	return addr, nil
 }
 
@@ -246,6 +248,12 @@ func (p *printer) query(version string, q pgwire.Query) {
 		return
 	}
 	p.printf("%s  %8s  %s\n", version, q.Duration.Round(10*time.Microsecond), queryText(q))
+}
+
+func (p *printer) call(version string, c observe.Call) {
+	if p.queries {
+		p.printf("%s  %8s  %s\n", version, c.End.Sub(c.Start).Round(10*time.Microsecond), callText(c))
+	}
 }
 
 // queryText shows a statement on one line, with its result.

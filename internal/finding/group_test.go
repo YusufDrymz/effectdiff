@@ -11,7 +11,7 @@ func TestGroupAll(t *testing.T) {
 		{Kind: FieldNull, Severity: Breaking, Subject: "$[].description", Base: `"a"`, Head: "null"},
 		{Kind: FieldNull, Severity: Breaking, Subject: "$.description", Base: `"b"`, Head: "null"},
 		{Kind: Value, Severity: Warning, Subject: "$.total", Base: "35", Head: "10"},
-		{Kind: WriteValue, Severity: Warning, Subject: "orders.total", Base: "35", Head: "10"},
+		{Kind: WriteValue, Severity: Warning, Subject: "orders.total", Base: "35.00", Head: "10.00"},
 		{Kind: Value, Severity: Warning, Subject: "$.total", Base: "35", Head: "11"},
 		{Kind: Value, Severity: Warning, Subject: "$.count", Base: "35", Head: "10"},
 		{Kind: ListLength, Severity: Warning, Subject: "$", Request: "GET /a", Base: "3", Head: "2"},

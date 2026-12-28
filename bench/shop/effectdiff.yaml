@@ -4,12 +4,18 @@ service:
   ready: /healthz
   env:
     DATABASE_URL: "{{ postgres.main.url }}"
+    PAYMENTS_URL: "{{ http.payments.url }}"
 
 dependencies:
   postgres.main:
     version: 17-alpine
     setup:
       - sql: schema.sql
+  http.payments:
+    stubs:
+      - request: POST /charges
+        status: 201
+        body: { paid: true }
 
 scenarios:
   - scenario.yaml

@@ -107,6 +107,10 @@ func (c *checkup) examine(ctx context.Context, file, base string, stderr io.Writ
 			return nil
 		}
 		v := newVersion("head", tree, runID, cfg, workDir, stderr)
+		if v.outgoing, err = prepareOutgoing(cfg, stateOf(file), workDir, false); err != nil {
+			c.fail(err, "recordings")
+			return nil
+		}
 		defer v.close()
 		c.live(ctx, reg, cfg, v, scenarios)
 		return nil

@@ -3,6 +3,7 @@ package finding
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -24,10 +25,19 @@ func (f Finding) name() string {
 	return words[len(words)-1]
 }
 
+// plain makes 35.00 of the database and 35 of the response the same.
+func plain(value string) string {
+	value = strings.Trim(value, `"`)
+	if n, err := strconv.ParseFloat(value, 64); err == nil {
+		return strconv.FormatFloat(n, 'g', -1, 64)
+	}
+	return value
+}
+
 func (f Finding) groupKey() string {
 	switch f.Kind {
 	case Value, WriteValue, CallValue:
-		return strings.Join([]string{"value", f.name(), strings.Trim(f.Base, `"`), strings.Trim(f.Head, `"`)}, "\x00")
+		return strings.Join([]string{"value", f.name(), plain(f.Base), plain(f.Head)}, "\x00")
 	case FieldNull, FieldMissing, FieldType, FieldNew:
 		return string(f.Kind) + "\x00" + f.name() // every record has another value
 	case ListLength, ListOrder:

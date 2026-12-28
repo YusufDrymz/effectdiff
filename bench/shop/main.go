@@ -2,10 +2,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -205,9 +207,35 @@ func (s *shop) create(w http.ResponseWriter, r *http.Request, who session) {
 	if !check(w, err) {
 		return
 	}
+	if !check(w, charge(r.Context(), id, total)) {
+		return
+	}
 	w.Header().Set("Location", "/orders/"+id)
 	reply(w, http.StatusCreated, map[string]any{"id": id, "total": total})
 	go s.log(id, "created")
+}
+
+// charge asks another service for the money.
+func charge(ctx context.Context, id string, total float64) error {
+	body, err := json.Marshal(map[string]any{"order_id": id, "amount": total, "currency": "EUR"})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, os.Getenv("PAYMENTS_URL")+"/charges", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", id)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusCreated {
+		return fmt.Errorf("payment: %s", res.Status)
+	}
+	return nil
 }
 
 func (s *shop) log(id, action string) {

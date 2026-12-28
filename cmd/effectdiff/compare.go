@@ -88,6 +88,9 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 			c.tests = &testRun{line: commandLine(command)}
 		}
 		defer c.close()
+		if c.outgoing, err = prepareOutgoing(cfg, stateOf(*file), workDir, false); err != nil {
+			return err
+		}
 		opts := source.Options{Dir: filepath.Dir(*file), Base: *base, Head: *head, WorkDir: workDir}
 		r, err = c.run(ctx, opts)
 		return err
@@ -133,6 +136,7 @@ type comparison struct {
 	scenarios      []*scenario.Scenario
 	stderr         io.Writer
 	versions       []*version
+	outgoing       *outgoing
 	tests          *testRun // instead of scenarios
 	// failures of the test command, by the start of the run.
 	failures map[time.Time]error
@@ -176,6 +180,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 			r.Warnings = append(r.Warnings, fmt.Sprintf("%s stops at request %d already in base: %s", result.Scenario.Name, len(result.Steps), result.Stopped))
 		}
 	}
+	r.Warnings = append(r.Warnings, unanswered(runs[0])...)
 	if c.tests == nil {
 		r.Warnings = append(r.Warnings, compare.Unreliable(runs[0], runs[1])...)
 	}
@@ -248,6 +253,7 @@ func (c *comparison) version(name string, tree source.Tree, like *version) *vers
 	if v.like = like; like != nil {
 		v.spec.Image = like.spec.Name
 	}
+	v.outgoing = c.outgoing
 	c.versions = append(c.versions, v)
 	return v
 }
@@ -257,7 +263,7 @@ func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compa
 	collectors := make([]*observe.Collector, len(versions))
 	for i, v := range versions {
 		collectors[i] = &observe.Collector{Busy: v.busy, Settled: v.readRows}
-		v.onQuery, v.onRows = collectors[i].AddQuery, collectors[i].AddRows
+		v.onQuery, v.onRows, v.onCall = collectors[i].AddQuery, collectors[i].AddRows, collectors[i].AddCall
 	}
 	if err := startAll(ctx, c.reg, c.cfg, versions); err != nil {
 		return nil, err

@@ -22,6 +22,10 @@ const (
 			}
 `
 	stockTrigger = "CREATE TRIGGER stock_changed AFTER UPDATE ON products FOR EACH ROW EXECUTE FUNCTION log_stock();"
+	chargeOrder  = `	if !check(w, charge(r.Context(), id, total)) {
+		return
+	}
+`
 	itemsOfOrder = `(SELECT json_agg(json_build_object('product', i.product_id, 'qty', i.qty) ORDER BY i.id) FROM order_items i WHERE i.order_id = o.id)`
 	collectList  = `	return pgx.CollectRows(rows, pgx.RowToStructByPos[order])
 }
@@ -73,6 +77,12 @@ func (s *shop) order(`, 9, finding.Repeated, ""},
 	{"trigger is gone", stockTrigger, "", 7, finding.WriteLost, "schema.sql"},
 	{"trigger writes another value", "OLD.stock, NEW.stock", "NEW.stock, OLD.stock", 7, finding.WriteValue, "schema.sql"},
 	{"items are left behind", "REFERENCES orders ON DELETE CASCADE", "", 12, finding.WriteLost, "schema.sql"},
+	{"customer is charged twice", chargeOrder, chargeOrder + chargeOrder, 7, finding.CallCount, ""},
+	{"customer is not charged", chargeOrder, "", 7, finding.CallLost, ""},
+	{"amount is in cents", `"amount": total`, `"amount": total * 100`, 7, finding.CallValue, ""},
+	{"another order is charged", `"order_id": id, "amount"`, `"order_id": "00000000-0000-4000-8000-000000000001", "amount"`, 7, finding.Identity, ""},
+	{"charge can be repeated", `	req.Header.Set("Idempotency-Key", id)
+`, "", 7, finding.CallValue, ""},
 	{"broken random pick", "ORDER BY random() LIMIT 2", "ORDER BY random() LIMIT 0", 3, finding.ListLength, ""},
 }
 
@@ -92,6 +102,7 @@ var refactorings = []change{
 		}
 `},
 	{name: "stock is updated by another statement", old: "UPDATE products SET stock = stock - $1 WHERE id = $2", new: "UPDATE products AS p SET stock = p.stock + d.delta FROM (SELECT -$1::int AS delta) d WHERE p.id = $2"},
+	{name: "charge is sent as a struct", old: `map[string]any{"order_id": id, "amount": total, "currency": "EUR"}`, new: "struct {\n\t\tCurrency string `json:\"currency\"`\n\t\tOrder string `json:\"order_id\"`\n\t\tAmount float64 `json:\"amount\"`\n\t}{\"EUR\", id, total}"},
 	{name: "id is made by the service", old: `"INSERT INTO orders (customer, total) VALUES ($1, $2) RETURNING id::text", customer, total)`, new: `"INSERT INTO orders (id, customer, total) VALUES (md5(random()::text)::uuid, $1, $2) RETURNING id::text", customer, total)`},
 	{name: "simple query protocol", old: `	db, err := pgxpool.NewWithConfig(`, new: `	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	db, err := pgxpool.NewWithConfig(`},
