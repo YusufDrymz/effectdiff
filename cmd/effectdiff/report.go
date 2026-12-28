@@ -17,10 +17,13 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/compare"
 	"github.com/YusufDrymz/effectdiff/internal/finding"
 	"github.com/YusufDrymz/effectdiff/internal/htmlreport"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // report is the result of a comparison.
 type report struct {
+	// Lang is the language a person asked for, the page reads it.
+	Lang      string            `json:"lang,omitempty"`
 	Base      string            `json:"base"`
 	Head      string            `json:"head"`
 	Scenarios int               `json:"scenarios"`
@@ -127,7 +130,7 @@ func (s state) page() string { return filepath.Join(string(s), "report.html") }
 func (s state) load() (*report, error) {
 	data, err := os.ReadFile(filepath.Join(string(s), "last.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New(`there is no result yet, run "effectdiff run" first`)
+		return nil, errors.New(i18n.T().Show.NoResult)
 	}
 	if err != nil {
 		return nil, err
@@ -139,7 +142,7 @@ func (s state) load() (*report, error) {
 func (r *report) find(id string) (finding.Finding, error) {
 	i := slices.IndexFunc(r.Findings, func(f finding.Finding) bool { return strings.EqualFold(f.ID, id) })
 	if i < 0 {
-		return finding.Finding{}, fmt.Errorf("the last result has no finding %q", id)
+		return finding.Finding{}, errors.New(i18n.F(i18n.T().Show.NoFinding, "id", fmt.Sprintf("%q", id)))
 	}
 	return r.Findings[i], nil
 }
@@ -166,14 +169,19 @@ func (s style) paint(code, text string) string {
 func (s style) dim(text string) string  { return s.paint("2", text) }
 func (s style) bold(text string) string { return s.paint("1", text) }
 
+// severity pads the label to the widest of the three, English ones to 8 columns.
 func (s style) severity(v finding.Severity) string {
 	code := map[finding.Severity]string{finding.Breaking: "1;31", finding.Warning: "33", finding.Info: "2"}[v]
-	return s.paint(code, fmt.Sprintf("%-8s", strings.ToUpper(string(v))))
+	t := i18n.T().Run
+	labels := map[finding.Severity]string{finding.Breaking: t.Breaking, finding.Warning: t.Warning, finding.Info: t.Harmless}
+	width := max(8, i18n.Width(t.Breaking), i18n.Width(t.Warning), i18n.Width(t.Harmless))
+	return s.paint(code, i18n.Pad(labels[v], width))
 }
 
 // print shows the differences that matter. Info is only counted.
 func (r *report) print(w io.Writer, page string) error {
-	st := styleFor(w)
+	st, m := styleFor(w), i18n.T()
+	t := m.Run
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 
@@ -194,72 +202,73 @@ func (r *report) print(w io.Writer, page string) error {
 		matters = true
 	}
 	if !matters {
-		line("%s", st.bold(fmt.Sprintf("No difference that matters in %d requests", r.Requests)))
+		line("%s", st.bold(m.N(t.NoDifference, r.Requests)))
 	} else {
-		line("%s", st.bold(fmt.Sprintf("%d of %d requests behave differently", len(places), r.Requests)))
+		line("%s", st.bold(m.N(t.Differ, r.Requests, "different", len(places))))
 		line("")
 		for _, f := range r.Findings {
 			if f.Severity != finding.Info {
 				line("  %-4s %s  %s", f.ID, st.severity(f.Severity), f.Request)
-				line("       %s", f.Text())
+				line("       %s", f.TextIn(m))
 			}
 		}
 	}
 	line("")
 	if len(r.Accepted) > 0 {
-		line("%d accepted", len(r.Accepted))
+		line("%s", m.N(t.Accepted, len(r.Accepted)))
 	}
 	for _, a := range r.Unused {
-		line("no longer needed in accepted.yaml: %s %s", a.Request, a.Change)
+		line("%s", i18n.F(t.Unused, "request", a.Request, "change", a.Change))
 	}
 	if n := len(r.Unstable); n > 0 {
-		line("%d unstable, not seen in every run", n)
+		line("%s", m.N(t.Unstable, n))
 	}
 	for _, warning := range r.Warnings {
-		line("warning: %s", warning)
+		line("%s", i18n.F(m.Common.Warning, "text", warning))
 	}
 	if info > 0 {
-		line("%d harmless changes, see \"effectdiff show\"", info)
+		line("%s", m.N(t.HarmlessCount, info))
 	}
+	width := max(i18n.Width(t.Details), i18n.Width(t.Report))
 	if matters {
-		line("Details: effectdiff show %s", r.Findings[0].ID)
+		line("%s %s", i18n.Pad(t.Details, width), i18n.F(t.DetailsCommand, "id", r.Findings[0].ID))
 	}
-	line("Report:  %s", page)
+	line("%s %s", i18n.Pad(t.Report, width), page)
 	_, err := io.WriteString(w, strings.TrimRight(b.String(), "\n")+"\n")
 	return err
 }
 
 // printAll lists everything, printOne explains one finding.
 func (r *report) printAll(w io.Writer) error {
-	st := styleFor(w)
+	st, m := styleFor(w), i18n.T()
 	for _, group := range []struct {
 		title string
 		list  []finding.Finding
-	}{{"", r.Findings}, {"accepted", r.Accepted}, {"unstable, not seen in every run", r.Unstable}} {
+	}{{"", r.Findings}, {m.Show.AcceptedTitle, r.Accepted}, {m.Show.UnstableTitle, r.Unstable}} {
 		if group.title != "" && len(group.list) > 0 {
 			_, _ = fmt.Fprintf(w, "\n%s\n", group.title)
 		}
 		for _, f := range group.list {
-			if _, err := fmt.Fprintf(w, "  %-4s %s  %s\n       %s\n", cmp.Or(f.ID, "-"), st.severity(f.Severity), f.Request, f.Text()); err != nil {
+			if _, err := fmt.Fprintf(w, "  %-4s %s  %s\n       %s\n", cmp.Or(f.ID, "-"), st.severity(f.Severity), f.Request, f.TextIn(m)); err != nil {
 				return err
 			}
 		}
 	}
 	if len(r.Findings)+len(r.Accepted)+len(r.Unstable) == 0 {
-		_, err := fmt.Fprintln(w, "The last run found no difference")
+		_, err := fmt.Fprintln(w, m.Show.NothingFound)
 		return err
 	}
 	return nil
 }
 
 func (r *report) printOne(w io.Writer, f finding.Finding) error {
-	st := styleFor(w)
+	st, m := styleFor(w), i18n.T()
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s  %s\n", f.ID, st.severity(f.Severity), st.bold(f.Request))
 	if f.Step > 0 {
-		fmt.Fprintf(&b, "%s, request %d\n", f.Scenario, f.Step)
+		fmt.Fprintln(&b, i18n.F(m.Show.Request, "scenario", f.Scenario, "step", f.Step))
 	}
-	fmt.Fprintf(&b, "\n  %s\n", f.Text())
+	fmt.Fprintf(&b, "\n  %s\n", f.TextIn(m))
 	for _, step := range r.Steps {
 		if step.Scenario != f.Scenario || step.Step != f.Step {
 			continue
@@ -268,13 +277,13 @@ func (r *report) printOne(w io.Writer, f finding.Finding) error {
 		for _, row := range step.Rows {
 			writeSide(&b, st, row, row.Base, row.BaseNote, row.BaseCount)
 		}
-		fmt.Fprintf(&b, "    status %s\n\nhead\n", step.Base)
+		fmt.Fprintf(&b, "    %s\n\nhead\n", i18n.F(m.Show.Status, "code", step.Base))
 		for _, row := range step.Rows {
 			writeSide(&b, st, row, row.Head, row.HeadNote, row.HeadCount)
 		}
-		fmt.Fprintf(&b, "    status %s\n", cmp.Or(step.Head, "not reached"))
+		fmt.Fprintf(&b, "    %s\n", i18n.F(m.Show.Status, "code", cmp.Or(step.Head, m.Show.NotReached)))
 	}
-	fmt.Fprintf(&b, "\nIntended? effectdiff accept %s --reason \"...\"\n", f.ID)
+	fmt.Fprintf(&b, "\n%s\n", i18n.F(m.Show.Intended, "id", f.ID))
 	_, err := io.WriteString(w, b.String())
 	return err
 }

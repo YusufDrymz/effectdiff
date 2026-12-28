@@ -15,6 +15,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/buildinfo"
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/hint"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // Exit code 1 is reserved for "differences found", so CI can tell a behaviour
@@ -24,26 +25,6 @@ const (
 	exitDifferent = 1
 	exitError     = 2
 )
-
-const usage = `effectdiff compares the behaviour of two versions of a service.
-
-Usage:
-  effectdiff <command> [flags]
-
-Commands:
-  init      look at the project and write a config that works
-  doctor    check the config and explain what is wrong
-  run       compare the behaviour of base and head
-  record    write a scenario while you use the service
-  import    write a scenario from a HAR or OpenAPI file
-  show      explain a finding of the last run
-  accept    mark a finding as intended
-  report    write the last result for CI
-  trace     run the scenarios and show what every request does
-  up        start the base and the head version side by side
-  version   print the version
-  help      show this help
-`
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == cleanup.WatchdogArg {
@@ -61,12 +42,17 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	args, err := useLanguage(args)
+	if err != nil {
+		printError(stderr, err)
+		return exitError
+	}
+	usage := i18n.T().Usage.Main
 	if len(args) == 0 {
 		_, _ = fmt.Fprint(stderr, usage)
 		return exitError
 	}
 
-	var err error
 	switch args[0] {
 	case "run":
 		return runCompare(ctx, args[1:], stdout, stderr)
@@ -93,7 +79,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		_, err = fmt.Fprint(stdout, usage)
 	default:
-		err = fmt.Errorf("unknown command %q, run \"effectdiff help\"", args[0])
+		err = errors.New(i18n.F(i18n.T().Common.UnknownCommand, "name", fmt.Sprintf("%q", args[0])))
 	}
 
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
@@ -107,19 +93,20 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func printError(w io.Writer, err error) {
 	_, _ = fmt.Fprintln(w, "effectdiff:", err)
 	if advice := hint.For(err.Error()); advice != "" {
-		_, _ = fmt.Fprintln(w, "hint:", advice)
+		_, _ = fmt.Fprintln(w, i18n.F(i18n.T().Common.Hint, "text", advice))
 	}
 }
 
 func runVersion(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff version", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	asJSON := fs.Bool("json", false, "print as JSON")
+	asJSON := fs.Bool("json", false, i18n.T().Flags.JSON)
+	fs.Usage = usageOf(fs, i18n.F(i18n.T().Usage.Flags, "command", "version"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("version: unexpected argument %q", fs.Arg(0))
+		return unexpected("version", fs.Arg(0))
 	}
 
 	info := buildinfo.Read()

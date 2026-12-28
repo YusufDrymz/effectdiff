@@ -21,5 +21,5 @@ The words the HTML report uses, so that the seven languages stay consistent. The
 - Commands, flags, file names, field paths, table names, SQL and `null` are never translated.
 - Turkish: a sentence never needs a suffix on a name or a number that comes from the data.
   "Status code", "body" and "header" stay English, as developers say them that way.
-- Warnings and notes written by the Go side are shown as they are, in English.
+- Warnings and errors from the config, Docker or git stay English, also in the report.
 - `?lang=xx` opens the report in that language. `?lang=en-XA` is a pseudo language to find texts that overflow or were not translated.

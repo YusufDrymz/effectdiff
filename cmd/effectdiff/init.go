@@ -16,6 +16,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/hint"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/project"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -24,13 +25,14 @@ import (
 func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir := fs.String("dir", ".", "`directory` of the project")
-	force := fs.Bool("force", false, "replace an existing config")
+	dir := fs.String("dir", ".", i18n.T().Flags.Dir)
+	force := fs.Bool("force", false, i18n.T().Flags.ForceConfig)
+	fs.Usage = usageOf(fs, i18n.F(i18n.T().Usage.Flags, "command", "init"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("init: unexpected argument %q, use --dir", fs.Arg(0))
+		return errors.New(i18n.F(i18n.T().Init.Unexpected, "arg", fmt.Sprintf("%q", fs.Arg(0))))
 	}
 	p, err := project.Detect(*dir)
 	if err != nil {
@@ -38,17 +40,19 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 	file := filepath.Join(p.Dir, config.DefaultFile)
 	if _, err := os.Stat(file); err == nil && !*force {
-		return fmt.Errorf("%s exists already, use --force to replace it", file)
+		return errors.New(i18n.F(i18n.T().Init.Exists, "file", file))
 	}
-	_, _ = fmt.Fprintf(stdout, "found a %s service in %s\n", p.Language, p.Dir)
+	m := i18n.T()
+	texts := m.Init
+	_, _ = fmt.Fprintln(stdout, i18n.F(texts.Found, "language", p.Language, "dir", p.Dir))
 	for _, note := range p.Notes {
-		_, _ = fmt.Fprintf(stdout, "note: %s\n", note)
+		_, _ = fmt.Fprintln(stdout, i18n.F(m.Common.Note, "text", note))
 	}
 
 	t := trial{project: p, out: stdout, stderr: stderr}
 	best, err := t.search(ctx)
 	if ctx.Err() != nil {
-		return errors.New("interrupted")
+		return errors.New(i18n.T().Common.Interrupted)
 	}
 	if err != nil {
 		// The draft is a better start than an empty file.
@@ -56,13 +60,13 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		if writeErr := os.WriteFile(draft, []byte(p.Render(t.last)), 0o644); writeErr != nil {
 			return errors.Join(err, writeErr)
 		}
-		return fmt.Errorf("none of the guesses works, the last one is in %s\n%w", draft, err)
+		return fmt.Errorf("%s\n%w", i18n.F(texts.NoneWorks, "file", draft), err)
 	}
 
 	if err := os.WriteFile(file, []byte(p.Render(best.choice)), 0o644); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "wrote %s\n", file)
+	_, _ = fmt.Fprintln(stdout, i18n.F(texts.Wrote, "file", file))
 	scenario := filepath.Join(p.Dir, project.ScenarioDir, "smoke.yaml")
 	if _, err := os.Stat(scenario); err != nil {
 		if err := os.MkdirAll(filepath.Dir(scenario), 0o755); err != nil {
@@ -71,13 +75,13 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		if err := os.WriteFile(scenario, []byte(project.RenderScenario(best.routes)), 0o644); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(stdout, "wrote %s with %d requests, add the ones that matter to you\n", scenario, len(best.routes))
+		_, _ = fmt.Fprintln(stdout, m.N(texts.WroteScenario, len(best.routes), "file", scenario))
 	}
 	next := "effectdiff run"
 	if p.Dir != "." {
 		next = "cd " + p.Dir + " && " + next
 	}
-	_, _ = fmt.Fprintf(stdout, "\nnext: change something and run \"%s\"\n", next)
+	_, _ = fmt.Fprintf(stdout, "\n%s\n", i18n.F(texts.Next, "command", next))
 	return nil
 }
 
@@ -127,7 +131,7 @@ func (t *trial) search(ctx context.Context) (*result, error) {
 				if best == nil || len(r.routes) > len(best.routes) {
 					best = r
 				}
-				_, _ = fmt.Fprintln(t.out, "  it starts, but tables are missing")
+				_, _ = fmt.Fprintln(t.out, "  "+i18n.T().Init.TablesMissing)
 				break
 			}
 			_, _ = fmt.Fprintf(t.out, "  %s\n", firstLine(err))
@@ -158,7 +162,7 @@ func firstLine(err error) string {
 func (t *trial) fill(ctx context.Context, c project.Choice) (*result, string, error) {
 	for range maxMissing {
 		c.Extra, t.last = t.extra, c
-		_, _ = fmt.Fprintf(t.out, "trying %s\n", describeChoice(c))
+		_, _ = fmt.Fprintln(t.out, i18n.F(i18n.T().Init.Trying, "choice", describeChoice(c)))
 		r, stage, err := t.attempt(ctx, c)
 		name := ""
 		if err != nil {
@@ -167,9 +171,9 @@ func (t *trial) fill(ctx context.Context, c project.Choice) (*result, string, er
 		if name == "" || !t.placeholder(name) {
 			return r, stage, err
 		}
-		_, _ = fmt.Fprintf(t.out, "  it needs %s, using a placeholder\n", name)
+		_, _ = fmt.Fprintln(t.out, "  "+i18n.F(i18n.T().Init.NeedsVariable, "name", name))
 	}
-	return nil, "start", errors.New("the service needs too many environment variables")
+	return nil, "start", errors.New(i18n.T().Init.TooManyVariables)
 }
 
 // placeholder reports false when the variable already has a value.
@@ -190,17 +194,16 @@ func (t *trial) placeholder(name string) bool {
 }
 
 func describeChoice(c project.Choice) string {
-	text := "it"
+	text := i18n.T().Init.It
 	if c.Start != "" {
 		text = c.Start
 	}
 	for i, s := range c.Setup {
 		if i == 0 {
-			text += ", database from "
+			text = i18n.F(i18n.T().Init.DatabaseFrom, "start", text, "step", s.Run+s.SQL)
 		} else {
-			text += " and "
+			text = i18n.F(i18n.T().Init.And, "list", text, "step", s.Run+s.SQL)
 		}
-		text += s.Run + s.SQL
 	}
 	return text
 }

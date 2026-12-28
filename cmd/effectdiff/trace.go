@@ -14,6 +14,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/driver"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/scenario"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -22,13 +23,11 @@ import (
 func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff trace", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	ref := fs.String("ref", "", "`ref` to run (default: the working tree, uncommitted changes included)")
-	record := fs.Bool("record", false, "call the services with \"mode: recorded\" for real and keep their answers")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff trace [flags] [scenario file...]\n\nWithout files it runs the scenarios of the config.")
-		fs.PrintDefaults()
-	}
+	t := i18n.T().Flags
+	file := fs.String("config", config.DefaultFile, t.Config)
+	ref := fs.String("ref", "", t.TraceRef)
+	record := fs.Bool("record", false, t.TraceRecord)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Trace)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -52,11 +51,11 @@ func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		if err := errors.Join(stateOf(*file).prepare(), shared.store.Save()); err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(stderr, "recorded, look through %s and commit it\n", stateOf(*file).recordings())
+		_, err = fmt.Fprintln(stderr, i18n.F(i18n.T().Trace.Recorded, "dir", stateOf(*file).recordings()))
 		return err
 	})
 	if ctx.Err() != nil {
-		return errors.New("interrupted")
+		return errors.New(i18n.T().Common.Interrupted)
 	}
 	return err
 }
@@ -70,7 +69,7 @@ func loadScenarios(configFile string, cfg *config.Config, files []string) ([]*sc
 		return scenario.Load(".", files, secrets)
 	}
 	if len(cfg.Scenarios) == 0 {
-		return nil, fmt.Errorf(`no scenarios, add "scenarios:" to %s or name a file`, configFile)
+		return nil, errors.New(i18n.F(i18n.T().Trace.NoScenarios, "file", configFile))
 	}
 	return scenario.Load(filepath.Dir(configFile), cfg.Scenarios, secrets)
 }
@@ -83,7 +82,7 @@ func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID
 	if err := pullImages(ctx, cfg, stderr); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(stderr, "starting %s...\n", describe(tree))
+	_, _ = fmt.Fprintln(stderr, i18n.F(i18n.T().Trace.Starting, "version", describe(tree)))
 	v := newVersion("head", tree, runID, cfg, opts.WorkDir, stderr)
 	defer v.close()
 	events := &observe.Collector{Busy: v.busy, Settled: v.readRows}
@@ -107,7 +106,7 @@ func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID
 		}
 	}
 	if other := events.Events(observe.NoStep); len(other) > 0 {
-		_, _ = fmt.Fprintln(stdout, "outside of any request")
+		_, _ = fmt.Fprintln(stdout, i18n.T().Trace.Outside)
 		printEvents(stdout, other)
 	}
 	select {
@@ -116,7 +115,7 @@ func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID
 	default:
 	}
 	if stopped > 0 {
-		return fmt.Errorf("%d of %d scenarios did not run to the end", stopped, len(results))
+		return errors.New(i18n.F(i18n.T().Trace.DidNotEnd, "stopped", stopped, "total", len(results)))
 	}
 	return nil
 }
@@ -126,19 +125,19 @@ func printResult(w io.Writer, r driver.Result) {
 	for i, s := range r.Steps {
 		answer := fmt.Sprint(s.Response.Status)
 		if s.Response.Err != nil {
-			answer = "no answer"
+			answer = i18n.T().Trace.NoAnswer
 		}
 		_, _ = fmt.Fprintf(w, "  %d. %s -> %s (%s)\n", i+1, s.Request, answer, s.Response.Duration.Round(100*time.Microsecond))
 		printEvents(w, s.Events)
 		if s.Unsettled {
-			_, _ = fmt.Fprintln(w, "       still busy when the next request was sent, raise settle.limit if that is expected")
+			_, _ = fmt.Fprintln(w, "       "+i18n.T().Trace.StillBusy)
 		}
 	}
 	if r.Stopped != "" {
-		_, _ = fmt.Fprintf(w, "  stopped: %s\n", r.Stopped)
+		_, _ = fmt.Fprintln(w, "  "+i18n.F(i18n.T().Trace.Stopped, "reason", r.Stopped))
 		if last := r.Steps[len(r.Steps)-1].Response; last.Err == nil {
 			body := []rune(strings.TrimSpace(string(last.Body)))
-			_, _ = fmt.Fprintf(w, "  the response was: %s\n", string(body[:min(len(body), 500)]))
+			_, _ = fmt.Fprintln(w, "  "+i18n.F(i18n.T().Trace.Response, "body", string(body[:min(len(body), 500)])))
 		}
 	}
 	_, _ = fmt.Fprintln(w)
@@ -153,7 +152,7 @@ func printEvents(w io.Writer, events []observe.Event) {
 			n++
 		}
 		if n > 1 {
-			line = fmt.Sprintf("%s  (%d times)", line, n)
+			line += "  " + i18n.F(i18n.T().Trace.Times, "n", n)
 		}
 		_, _ = fmt.Fprintln(w, "       "+line)
 		i += n
@@ -164,7 +163,7 @@ func eventText(e observe.Event) string {
 	var text string
 	switch {
 	case e.Row != nil:
-		return "  wrote: " + e.Row.Op + " " + e.Row.Table
+		return "  " + i18n.F(i18n.T().Trace.Wrote, "op", e.Row.Op, "table", e.Row.Table)
 	case e.Command != nil:
 		text = commandText(*e.Command)
 	case e.Call != nil:
@@ -173,7 +172,7 @@ func eventText(e observe.Event) string {
 		text = queryText(*e.Query)
 	}
 	if e.Late {
-		text = "after the response: " + text
+		text = i18n.F(i18n.T().Trace.Late, "text", text)
 	}
 	return text
 }
@@ -186,7 +185,7 @@ func callText(c observe.Call) string {
 	result := fmt.Sprint(c.Status)
 	switch {
 	case c.Unrecorded:
-		result = "not recorded"
+		result = i18n.T().Trace.NotRecorded
 	case c.Err != "":
 		result = c.Err
 	}

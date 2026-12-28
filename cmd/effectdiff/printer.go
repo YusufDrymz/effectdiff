@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 )
@@ -48,9 +49,9 @@ func queryText(q pgwire.Query) string {
 	result := strings.Join(q.Tags, ", ")
 	switch {
 	case q.Aborted:
-		result = "connection closed"
+		result = i18n.T().Trace.ConnectionClosed
 	case q.Code != "":
-		result = "error " + q.Code + ": " + q.Message
+		result = i18n.F(i18n.T().Trace.Error, "code", q.Code, "message", q.Message)
 	}
 	return strings.Join(strings.Fields(q.SQL), " ") + "  -> " + result
 }

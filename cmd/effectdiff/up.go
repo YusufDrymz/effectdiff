@@ -9,6 +9,7 @@ import (
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -17,15 +18,17 @@ import (
 func runUp(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff up", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	base := fs.String("base", "", "`ref` to compare against (default: the default branch)")
-	head := fs.String("head", "", "`ref` with the change (default: the working tree, uncommitted changes included)")
-	queries := fs.Bool("queries", false, "print every SQL statement and every call the services make")
+	t := i18n.T().Flags
+	file := fs.String("config", config.DefaultFile, t.Config)
+	base := fs.String("base", "", t.Base)
+	head := fs.String("head", "", t.Head)
+	queries := fs.Bool("queries", false, t.Queries)
+	fs.Usage = usageOf(fs, i18n.F(i18n.T().Usage.Flags, "command", "up"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("up: unexpected argument %q", fs.Arg(0))
+		return unexpected("up", fs.Arg(0))
 	}
 	cfg, err := config.Load(*file)
 	if err != nil {
@@ -41,7 +44,7 @@ func up(ctx context.Context, cfg *config.Config, opts source.Options, stdout *pr
 		return compareUp(ctx, reg, cfg, runID, opts, stdout, stderr)
 	})
 	if ctx.Err() != nil {
-		_, _ = fmt.Fprintln(stderr, "stopping")
+		_, _ = fmt.Fprintln(stderr, i18n.T().Run.Stopping)
 		return nil
 	}
 	return err
@@ -53,12 +56,12 @@ func compareUp(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, r
 		return err
 	}
 	if base.Commit == head.Commit {
-		_, _ = fmt.Fprintln(stderr, "note: base and head are the same commit")
+		_, _ = fmt.Fprintln(stderr, i18n.F(i18n.T().Common.Note, "text", i18n.T().Run.SameCommit))
 	}
 	if err := pullImages(ctx, cfg, stderr); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintln(stderr, "starting base and head...")
+	_, _ = fmt.Fprintln(stderr, i18n.T().Run.Starting)
 
 	shared, err := prepareOutgoing(cfg, stateOf(filepath.Join(opts.Dir, config.DefaultFile)), opts.WorkDir, false)
 	if err != nil {
@@ -83,7 +86,7 @@ func compareUp(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, r
 	for i, tree := range []source.Tree{base, head} {
 		stdout.printf("%s  %s  (%s)\n", versions[i].spec.Name, versions[i].inst.URL, describe(tree))
 	}
-	_, _ = fmt.Fprintln(stderr, "press Ctrl-C to stop")
+	_, _ = fmt.Fprintln(stderr, i18n.T().Run.PressCtrlC)
 
 	select {
 	case <-ctx.Done():

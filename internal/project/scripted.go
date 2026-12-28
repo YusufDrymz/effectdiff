@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 var (
@@ -167,6 +168,6 @@ func detectDocker(dir string) (*Project, error) {
 		return nil, nil //nolint:nilerr // too large to be a port
 	}
 	p := &Project{Language: "Docker", Dockerfile: "Dockerfile", Port: port}
-	p.Notes = append(p.Notes, "the language is unknown, so environment variables and databases have to be added by hand")
+	p.Notes = append(p.Notes, i18n.T().Init.UnknownProjectLanguage)
 	return p, nil
 }

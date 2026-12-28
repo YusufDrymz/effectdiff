@@ -19,6 +19,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/driver"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/project"
 	"github.com/YusufDrymz/effectdiff/internal/record"
@@ -29,14 +30,12 @@ import (
 func runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff record", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	port := fs.Int("port", 0, "`port` to listen on, for a frontend that expects the service there (default: any)")
-	ref := fs.String("ref", "", "`ref` to run (default: the working tree)")
-	force := fs.Bool("force", false, "replace an existing scenario")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff record [flags] [name]\n\nStarts the service with fresh test data. Use it at the printed address, then press\nCtrl-C, and what you did is a scenario.")
-		fs.PrintDefaults()
-	}
+	t := i18n.T().Flags
+	file := fs.String("config", config.DefaultFile, t.Config)
+	port := fs.Int("port", 0, t.Port)
+	ref := fs.String("ref", "", t.RecordRef)
+	force := fs.Bool("force", false, t.ForceScenario)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Record)
 	names, err := parseMixed(fs, args)
 	if err != nil {
 		return err
@@ -70,7 +69,7 @@ func runRecord(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		return err
 	}
 
-	_, _ = fmt.Fprintln(stdout, "checking that it can be repeated...")
+	_, _ = fmt.Fprintln(stdout, i18n.T().Record.Checking)
 	secrets, err := stateOf(*file).secrets()
 	if err != nil {
 		return err
@@ -94,16 +93,16 @@ func checkReplay(w io.Writer, result driver.Result, recorded []int) error {
 	for i, s := range result.Steps {
 		if s.Response.Status != recorded[i] {
 			different++
-			_, _ = fmt.Fprintf(w, "  request %d, %s: status %d, it was %d\n", i+1, result.Scenario.Steps[i].Request, s.Response.Status, recorded[i])
+			_, _ = fmt.Fprintln(w, "  "+i18n.F(i18n.T().Record.Replayed, "step", i+1, "request", result.Scenario.Steps[i].Request, "status", s.Response.Status, "was", recorded[i]))
 		}
 	}
 	if result.Stopped != "" {
-		return fmt.Errorf("the scenario stops at request %d: %s", len(result.Steps), result.Stopped)
+		return errors.New(i18n.F(i18n.T().Record.Stops, "step", len(result.Steps), "reason", result.Stopped))
 	}
 	if different > 0 {
-		return fmt.Errorf("%d of %d requests are answered differently when repeated, a value may have to be saved from an earlier response", different, len(recorded))
+		return errors.New(i18n.T().N(i18n.T().Record.Different, len(recorded), "different", different))
 	}
-	_, _ = fmt.Fprintf(w, "ok, all %d requests are answered as before\n", len(recorded))
+	_, _ = fmt.Fprintln(w, i18n.T().N(i18n.T().Record.AllSame, len(recorded)))
 	return nil
 }
 
@@ -131,7 +130,7 @@ func withLive(ctx context.Context, cfg *config.Config, opts source.Options, stde
 		detach := context.AfterFunc(ctx, cancel)
 		if err := startAll(live, reg, cfg, []*version{v}); err != nil {
 			if ctx.Err() != nil {
-				return errors.New("interrupted")
+				return errors.New(i18n.T().Common.Interrupted)
 			}
 			return err
 		}
@@ -156,7 +155,7 @@ func recordFrom(ctx context.Context, v *version, port int, name string, stdout i
 	go func() { _ = srv.Serve(l) }()
 	defer func() { _ = srv.Close() }()
 
-	out.printf("recording, use the service at http://localhost:%d and press Ctrl-C when you are done\n", l.Addr().(*net.TCPAddr).Port)
+	out.printf("%s\n", i18n.F(i18n.T().Record.Recording, "url", fmt.Sprintf("http://localhost:%d", l.Addr().(*net.TCPAddr).Port)))
 	select {
 	case <-ctx.Done():
 	case <-v.inst.Done():
@@ -172,19 +171,17 @@ func recordFrom(ctx context.Context, v *version, port int, name string, stdout i
 func runImport(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff import", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	host := fs.String("host", "", "`host` whose requests to take from a HAR file (default: the one with most API calls)")
-	force := fs.Bool("force", false, "replace an existing scenario")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff import har|openapi <file> [name]\n\nA HAR file is what the network tab of a browser exports. From an OpenAPI file only\nGET operations are taken.")
-		fs.PrintDefaults()
-	}
+	t := i18n.T().Flags
+	file := fs.String("config", config.DefaultFile, t.Config)
+	host := fs.String("host", "", t.Host)
+	force := fs.Bool("force", false, t.ForceScenario)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Import)
 	rest, err := parseMixed(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(rest) < 2 || rest[0] != "har" && rest[0] != "openapi" {
-		return errors.New(`import: expected "har <file>" or "openapi <file>"`)
+		return errors.New(i18n.T().Record.NeedImport)
 	}
 	data, err := os.ReadFile(rest[1])
 	if err != nil {
@@ -207,7 +204,7 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 		if r, err = record.Convert(name, exchanges); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(stdout, "took the requests to %s\n", chosen)
+		_, _ = fmt.Fprintln(stdout, i18n.F(i18n.T().Record.Took, "host", chosen))
 	} else {
 		text, count, skipped, err := record.FromOpenAPI(name, data)
 		if err != nil {
@@ -215,13 +212,13 @@ func runImport(args []string, stdout, stderr io.Writer) error {
 		}
 		r = &record.Recording{Scenario: text, Statuses: make([]int, count)}
 		if len(skipped) > 0 {
-			r.Notes = append(r.Notes, fmt.Sprintf("%d GET operations were left out, they need an example for a parameter: %s", len(skipped), strings.Join(skipped, ", ")))
+			r.Notes = append(r.Notes, i18n.T().N(i18n.T().Record.Skipped, len(skipped), "list", strings.Join(skipped, ", ")))
 		}
 	}
 	if err := saveScenario(*file, target, r, stdout); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "try it: effectdiff trace %s\n", target)
+	_, err = fmt.Fprintln(stdout, i18n.F(i18n.T().Record.TryIt, "file", target))
 	return err
 }
 
@@ -246,7 +243,7 @@ func oneName(names []string, fallback string) (string, error) {
 	case 1:
 		return names[0], nil
 	}
-	return "", fmt.Errorf("one name is enough, quote it when it has spaces: %q", strings.Join(names, " "))
+	return "", errors.New(i18n.F(i18n.T().Record.OneName, "name", fmt.Sprintf("%q", strings.Join(names, " "))))
 }
 
 var notInFileName = regexp.MustCompile(`[^\p{L}\p{N}]+`)
@@ -254,11 +251,11 @@ var notInFileName = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 func scenarioFile(configFile, name string, force bool) (string, error) {
 	slug := strings.ToLower(strings.Trim(notInFileName.ReplaceAllString(name, "-"), "-"))
 	if slug == "" {
-		return "", fmt.Errorf("%q cannot be a file name", name)
+		return "", errors.New(i18n.F(i18n.T().Record.BadName, "name", fmt.Sprintf("%q", name)))
 	}
 	path := filepath.Join(filepath.Dir(configFile), project.ScenarioDir, slug+".yaml")
 	if _, err := os.Stat(path); err == nil && !force {
-		return "", fmt.Errorf("%s exists already, choose another name or use --force", path)
+		return "", errors.New(i18n.F(i18n.T().Record.ScenarioExists, "file", path))
 	}
 	return path, nil
 }
@@ -274,12 +271,13 @@ func saveScenario(configFile, path string, r *record.Recording, stdout io.Writer
 	if err := st.addSecrets(r.Secrets); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(stdout, "wrote %s with %d requests\n", path, len(r.Statuses))
+	m := i18n.T()
+	_, _ = fmt.Fprintln(stdout, m.N(m.Record.Wrote, len(r.Statuses), "file", path))
 	if len(r.Secrets) > 0 {
-		_, _ = fmt.Fprintf(stdout, "%d passwords or keys are not in it but in %s, which git ignores. In CI, set them as environment variables\n", len(r.Secrets), st.secretsFile())
+		_, _ = fmt.Fprintln(stdout, m.N(m.Record.Secrets, len(r.Secrets), "file", st.secretsFile()))
 	}
 	for _, note := range r.Notes {
-		_, _ = fmt.Fprintf(stdout, "note: %s\n", note)
+		_, _ = fmt.Fprintln(stdout, i18n.F(m.Common.Note, "text", note))
 	}
 	return nil
 }

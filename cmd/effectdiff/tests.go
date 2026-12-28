@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/compare"
 	"github.com/YusufDrymz/effectdiff/internal/driver"
 	"github.com/YusufDrymz/effectdiff/internal/finding"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
 )
@@ -78,7 +78,7 @@ func (c *comparison) judgeTests(r *report, bases, heads []compare.Run) error {
 	failedBase, baseErr := count(bases)
 	failedHead, headErr := count(heads)
 	if len(bases[0].Results[0].Steps) == 0 {
-		return fmt.Errorf("the test command sent no request, it has to use the address in $%s%s", urlVariable, detail(baseErr))
+		return errors.New(i18n.F(i18n.T().Run.NoTestRequest, "variable", urlVariable) + detail(baseErr))
 	}
 	switch {
 	case failedBase == len(bases) && failedHead == len(heads):

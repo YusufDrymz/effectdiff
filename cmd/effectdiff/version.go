@@ -12,6 +12,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/database"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/httpegress"
 	"github.com/YusufDrymz/effectdiff/internal/observe/mysqlwire"
@@ -52,7 +53,9 @@ func newVersion(name string, tree source.Tree, runID string, cfg *config.Config,
 		spec:      runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
 		onCall:    func(string, observe.Call) {},
 		onCommand: func(string, observe.Command) {},
-		onError:   func(err error) { _, _ = fmt.Fprintf(stderr, "warning: %s: %v\n", name, err) },
+		onError: func(err error) {
+			_, _ = fmt.Fprintln(stderr, i18n.F(i18n.T().Common.Warning, "text", fmt.Sprintf("%s: %v", name, err)))
+		},
 	}
 }
 

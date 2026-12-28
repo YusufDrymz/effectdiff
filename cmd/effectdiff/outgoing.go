@@ -19,6 +19,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/compare"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/docker"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/httpegress"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
@@ -56,7 +57,7 @@ func prepareOutgoing(cfg *config.Config, st state, workDir string, record bool) 
 	}
 	if len(o.targets) == 0 {
 		if record {
-			return nil, errors.New(`nothing to record, the config has no dependency like "http.payments"`)
+			return nil, errors.New(i18n.T().Trace.NothingToRecord)
 		}
 		return nil, nil
 	}

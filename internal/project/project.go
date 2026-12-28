@@ -3,7 +3,6 @@
 package project
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // Project is a service that was found.
@@ -47,7 +47,11 @@ type Postgres struct {
 }
 
 // ErrNothing means no service was found.
-var ErrNothing = errors.New("found no service here (looked for go.mod, package.json, requirements.txt, pyproject.toml and Dockerfile)")
+var ErrNothing error = nothing{}
+
+type nothing struct{}
+
+func (nothing) Error() string { return i18n.T().Init.NothingDetected }
 
 type detector func(dir string) (*Project, error)
 

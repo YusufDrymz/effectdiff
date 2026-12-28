@@ -11,24 +11,23 @@ import (
 
 	"github.com/YusufDrymz/effectdiff/internal/cireport"
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 func runReport(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff report", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	format := fs.String("format", "markdown", "markdown, junit or json")
-	output := fs.String("output", "", "write to `file` instead of the terminal")
-	key := fs.String("key", "", "`name` of the service, when a repository has several comments")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff report [flags]\n\nWrites the result of the last run for CI: a pull request comment or a test report.")
-		fs.PrintDefaults()
-	}
+	t := i18n.T().Flags
+	file := fs.String("config", config.DefaultFile, t.Config)
+	format := fs.String("format", "markdown", t.Format)
+	output := fs.String("output", "", t.Output)
+	key := fs.String("key", "", t.Key)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Report)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("report: unexpected argument %q", fs.Arg(0))
+		return unexpected("report", fs.Arg(0))
 	}
 	r, err := stateOf(*file).load()
 	if err != nil {
@@ -66,5 +65,5 @@ func (r *report) publish(format, key string) ([]byte, error) {
 		err := enc.Encode(r)
 		return b.Bytes(), err
 	}
-	return nil, errors.New("--format is markdown, junit or json")
+	return nil, errors.New(i18n.T().Run.ReportFormat)
 }

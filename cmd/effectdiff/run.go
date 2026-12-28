@@ -13,6 +13,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/docker"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/source"
 )
 
@@ -53,7 +54,7 @@ func pullImages(ctx context.Context, cfg *config.Config, stderr io.Writer) error
 			continue
 		}
 		image := dep.ImageOf(key)
-		if err := docker.Pull(ctx, image, func() { _, _ = fmt.Fprintf(stderr, "pulling %s...\n", image) }); err != nil {
+		if err := docker.Pull(ctx, image, func() { _, _ = fmt.Fprintln(stderr, i18n.F(i18n.T().Run.Pulling, "image", image)) }); err != nil {
 			return err
 		}
 	}
@@ -62,7 +63,7 @@ func pullImages(ctx context.Context, cfg *config.Config, stderr io.Writer) error
 
 func describe(t source.Tree) string {
 	if t.Uncommitted {
-		return fmt.Sprintf("%.10s + uncommitted changes", t.Commit)
+		return i18n.F(i18n.T().Run.Uncommitted, "commit", fmt.Sprintf("%.10s", t.Commit))
 	}
 	return fmt.Sprintf("%.10s", t.Commit)
 }

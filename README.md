@@ -283,6 +283,13 @@ in the same way. Setup commands also get `PGHOST` and the other variables `psql`
 Git-ignored files are not part of the checkouts. If the service needs one, such as
 `node_modules`, create it in `build`.
 
+## Languages
+
+The command line and the report speak English, Turkish, Spanish, German, Brazilian Portuguese,
+Simplified Chinese and Japanese. The command line follows `--lang`, then `EFFECTDIFF_LANG`, then the
+locale of the system, and stays English in CI. The report follows the browser and has a menu. JSON,
+JUnit and pull request comments are always English.
+
 ## Build
 
 ```sh

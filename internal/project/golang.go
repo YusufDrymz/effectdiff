@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/YusufDrymz/effectdiff/internal/config"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 var (
@@ -78,7 +79,7 @@ func detectGo(dir string) (*Project, error) {
 
 	p := &Project{Language: "Go", Build: "go build -o bin/service ./" + filepath.ToSlash(rel), Starts: []string{"./bin/service"}}
 	if len(candidates) > 1 {
-		p.Notes = append(p.Notes, fmt.Sprintf("found %d programs that serve HTTP, took %s", len(candidates), filepath.ToSlash(rel)))
+		p.Notes = append(p.Notes, i18n.F(i18n.T().Init.ManyPrograms, "n", len(candidates), "path", filepath.ToSlash(rel)))
 	}
 	for _, sub := range []string{"serve", "server", "api", "http", "start"} {
 		if strings.Contains(best.source, `case "`+sub+`"`) || regexp.MustCompile(`Use:\s*"`+sub+`[" ]`).MatchString(best.source) {

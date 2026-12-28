@@ -17,6 +17,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/driver"
 	"github.com/YusufDrymz/effectdiff/internal/finding"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/scenario"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -29,7 +30,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			err = errors.New("interrupted")
+			err = errors.New(i18n.T().Common.Interrupted)
 		}
 		printError(stderr, err)
 		return exitError
@@ -57,20 +58,17 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *report, st state, asJSON bool, err error) {
 	fs := flag.NewFlagSet("effectdiff run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	base := fs.String("base", "", "`ref` to compare against (default: the default branch)")
-	head := fs.String("head", "", "`ref` with the change (default: the working tree, uncommitted changes included)")
-	fs.BoolVar(&asJSON, "json", false, "print the result as JSON")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff run [flags] [scenario file...]\n       effectdiff run [flags] -- <test command>\n\nA test command finds the service at $"+urlVariable+".\n\nExit code 0: no difference that matters, 1: differences, 2: the comparison failed.")
-		fs.PrintDefaults()
-	}
+	file := fs.String("config", config.DefaultFile, i18n.T().Flags.Config)
+	base := fs.String("base", "", i18n.T().Flags.Base)
+	head := fs.String("head", "", i18n.T().Flags.Head)
+	fs.BoolVar(&asJSON, "json", false, i18n.T().Flags.JSON)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Run)
 	args, command := splitCommand(args)
 	if err := fs.Parse(args); err != nil {
 		return nil, st, asJSON, err
 	}
 	if command != nil && fs.NArg() > 0 {
-		return nil, st, asJSON, errors.New("run: use either scenario files or a test command")
+		return nil, st, asJSON, errors.New(i18n.T().Run.ScenariosOrCommand)
 	}
 	cfg, err := config.Load(*file)
 	if err != nil {
@@ -105,6 +103,15 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 	}
 	r.accept(accepted, fs.NArg() == 0 && command == nil)
 	return r, st, asJSON, st.save(r)
+}
+
+// headName is what the result calls head. It is read by programs, so it stays
+// English.
+func headName(t source.Tree) string {
+	if t.Uncommitted {
+		return fmt.Sprintf("%.10s + uncommitted changes", t.Commit)
+	}
+	return fmt.Sprintf("%.10s", t.Commit)
 }
 
 // splitCommand separates what follows "--".
@@ -159,7 +166,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	if c.tests != nil {
 		c.tests.dir = head.Dir
 	}
-	_, _ = fmt.Fprintf(c.stderr, "comparing %s with %s...\n", describe(base), describe(head))
+	_, _ = fmt.Fprintln(c.stderr, i18n.F(i18n.T().Run.Comparing, "base", describe(base), "head", describe(head)))
 
 	// Each run has its own databases and creates its own test data. Two runs of
 	// base on the same data would not show which of it is random.
@@ -170,7 +177,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		return nil, err
 	}
 	r := &report{
-		Base: base.Commit, Head: describe(head), Scenarios: len(c.scenarios),
+		Lang: string(i18n.Chosen()), Base: base.Commit, Head: headName(head), Scenarios: len(c.scenarios),
 		Findings: []finding.Finding{}, Accepted: []finding.Finding{}, Unused: []finding.Accepted{},
 		Unstable: []finding.Finding{}, Warnings: []string{}, Steps: []compare.Step{},
 	}
@@ -196,7 +203,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		return r, nil
 	}
 	r.Findings = []finding.Finding{} // judged again with more runs
-	_, _ = fmt.Fprintln(c.stderr, "confirming the differences...")
+	_, _ = fmt.Fprintln(c.stderr, i18n.T().Run.Confirming)
 	// Two runs of base can agree by chance, so it runs once more as well.
 	more, err := c.execute(ctx, c.version("head-2", head, h), c.version("base-3", base, first))
 	if err != nil {
@@ -205,7 +212,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	heads, bases = append(heads, more[0]), append(bases, more[1])
 	sure, unstable := c.decide(r, bases, heads)
 	if slices.ContainsFunc(append(slices.Clone(sure), unstable...), func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
-		_, _ = fmt.Fprintln(c.stderr, "the scenarios involve chance, running them more often...")
+		_, _ = fmt.Fprintln(c.stderr, i18n.T().Run.Chance)
 		more, err := c.execute(ctx, c.version("head-3", head, h), c.version("head-4", head, h), c.version("base-4", base, first), c.version("base-5", base, first))
 		if err != nil {
 			return nil, err

@@ -10,16 +10,14 @@ import (
 
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/finding"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 func runShow(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff show", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff show [flags] [finding]\n\nExplains a finding of the last run. Without one it lists all, also the harmless.")
-		fs.PrintDefaults()
-	}
+	file := fs.String("config", config.DefaultFile, i18n.T().Flags.Config)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Show)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -40,21 +38,18 @@ func runShow(args []string, stdout, stderr io.Writer) error {
 func runAccept(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("effectdiff accept", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, "config `file`")
-	reason := fs.String("reason", "", "why the difference is intended")
-	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff accept <finding...> --reason \"...\"")
-		fs.PrintDefaults()
-	}
+	file := fs.String("config", config.DefaultFile, i18n.T().Flags.Config)
+	reason := fs.String("reason", "", i18n.T().Flags.Reason)
+	fs.Usage = usageOf(fs, i18n.T().Usage.Accept)
 	ids, err := parseMixed(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(ids) == 0 {
-		return errors.New("accept: name a finding, for example F1")
+		return errors.New(i18n.T().Show.NeedFinding)
 	}
 	if strings.TrimSpace(*reason) == "" {
-		return errors.New("accept: say why with --reason, it is reviewed together with the change")
+		return errors.New(i18n.T().Show.NeedReason)
 	}
 	st := stateOf(*file)
 	r, err := st.load()
@@ -76,7 +71,7 @@ func runAccept(args []string, stdout, stderr io.Writer) error {
 		} else {
 			all = append(all, entry)
 		}
-		_, _ = fmt.Fprintf(stdout, "accepted %s: %s\n", f.ID, f.Text())
+		_, _ = fmt.Fprintln(stdout, i18n.F(i18n.T().Show.Accepted, "id", f.ID, "change", f.TextIn(i18n.T())))
 	}
 	if err := st.prepare(); err != nil {
 		return err
@@ -84,6 +79,6 @@ func runAccept(args []string, stdout, stderr io.Writer) error {
 	if err := finding.SaveAccepted(st.accepted(), all); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "commit %s with your change\n", st.accepted())
+	_, err = fmt.Fprintln(stdout, i18n.F(i18n.T().Show.Commit, "file", st.accepted()))
 	return err
 }

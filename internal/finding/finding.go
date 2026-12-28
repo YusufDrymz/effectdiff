@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // Severity says how likely a difference is a problem.
@@ -114,41 +116,23 @@ func Sort(all []Finding) {
 	})
 }
 
-// Text explains the finding in one sentence.
-func (f Finding) Text() string {
-	change := f.Base + " → " + f.Head
-	text := map[Kind]string{
-		Status:        "status " + change,
-		Succeeds:      "succeeds now: status " + change,
-		NoAnswer:      "no answer: " + f.Head,
-		FieldMissing:  f.Subject + " is gone, was " + f.Base,
-		FieldNull:     f.Subject + " is null, was " + f.Base,
-		FieldType:     f.Subject + " has another type: " + change,
-		FieldNew:      f.Subject + " is new: " + f.Head,
-		Value:         f.Subject + ": " + change,
-		ListLength:    f.Subject + " has " + f.Head + " elements, had " + f.Base,
-		ListOrder:     f.Subject + " has the same elements in another order",
-		Body:          "body changed: " + change,
-		HeaderMissing: "header " + f.Subject + " is gone, was " + f.Base,
-		HeaderNew:     "header " + f.Subject + " is new: " + f.Head,
-		Header:        "header " + f.Subject + ": " + change,
-		Identity:      f.Subject + " points to another record: " + change,
-		WriteLost:     f.Subject + " is not written any more: " + f.Base,
-		WriteNew:      f.Subject + " is written now: " + f.Head,
-		WriteChanged:  f.Subject + " is written differently: " + change,
-		WriteValue:    f.Subject + " gets another value: " + change,
-		WriteRows:     f.Subject + " affects " + f.Head + " rows, was " + f.Base,
-		Repeated:      "runs " + f.Head + " times, was " + f.Base + ": " + f.Subject,
-		QueryError:    "statement fails: " + f.Head + ": " + f.Subject,
-		Tests:         "the tests pass with base and fail with head: " + f.Head,
-		Queries:       "statements changed: " + change,
-		CallLost:      f.Subject + " is not called any more",
-		CallNew:       f.Subject + " is called now",
-		CallCount:     f.Subject + " is called " + f.Head + " times, was " + f.Base,
-		CallValue:     f.Subject + ": " + change,
-	}[f.Kind]
+// Text explains the finding in one sentence of English, as accepted.yaml and
+// the CI reports keep it.
+func (f Finding) Text() string { return f.TextIn(i18n.For(i18n.EN)) }
+
+// TextIn explains the finding in the language of m.
+func (f Finding) TextIn(m *i18n.Messages) string {
+	t := m.Finding
+	text := i18n.F(map[Kind]string{
+		Status: t.Status, Succeeds: t.Succeeds, NoAnswer: t.NoAnswer, FieldMissing: t.FieldMissing, FieldNull: t.FieldNull,
+		FieldType: t.FieldType, FieldNew: t.FieldNew, Value: t.Value, ListLength: t.ListLength, ListOrder: t.ListOrder,
+		Body: t.Body, HeaderMissing: t.HeaderMissing, HeaderNew: t.HeaderNew, Header: t.Header, Identity: t.Identity,
+		WriteLost: t.WriteLost, WriteNew: t.WriteNew, WriteChanged: t.WriteChanged, WriteValue: t.WriteValue,
+		WriteRows: t.WriteRows, Repeated: t.Repeated, QueryError: t.QueryError, Tests: t.Tests, Queries: t.Queries,
+		CallLost: t.CallLost, CallNew: t.CallNew, CallCount: t.CallCount, CallValue: t.CallValue,
+	}[f.Kind], "subject", f.Subject, "base", f.Base, "head", f.Head)
 	if f.Count > 1 {
-		text += fmt.Sprintf(" (%d times)", f.Count)
+		text += " " + m.N(t.Times, f.Count)
 	}
 	return text
 }
