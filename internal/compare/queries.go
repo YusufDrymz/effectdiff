@@ -217,8 +217,8 @@ func compareTables(p *pair, lost, added []*query, out *collector) {
 	byTable := func(all []*query) map[string][]*query {
 		m := map[string][]*query{}
 		for _, q := range all {
-			// Statements that hit no row have no effect.
-			if q.rows > 0 || !slices.Contains([]string{"insert", "update", "delete", "merge", "copy"}, q.verb) {
+			// Statements that hit no row, or no key, have no effect.
+			if q.rows > 0 || !slices.Contains([]string{"insert", "update", "delete", "merge", "copy", "replace", "del", "unlink", "hdel", "srem", "zrem"}, q.verb) {
 				m[q.table] = append(m[q.table], q)
 			}
 		}

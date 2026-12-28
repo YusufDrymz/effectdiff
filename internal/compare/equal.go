@@ -34,7 +34,7 @@ func findIdentities(a, b []loaded) identities {
 			generatedKeys(ids, p, sentA, sentB)
 			pairs, _, _ := match(p, p.a.writes, p.b.writes)
 			for _, m := range pairs {
-				if m[0].verb != "insert" {
+				if m[0].verb != "insert" && m[0].verb != "incr" {
 					continue
 				}
 				for k := range min(len(m[0].returned), len(m[1].returned)) {

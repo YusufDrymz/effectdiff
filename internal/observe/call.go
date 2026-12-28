@@ -23,6 +23,9 @@ func (e Event) Start() time.Time {
 	if e.Call != nil {
 		return e.Call.Start
 	}
+	if e.Command != nil {
+		return e.Command.Start
+	}
 	if e.Row != nil {
 		return e.Row.Commit
 	}

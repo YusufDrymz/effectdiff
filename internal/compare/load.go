@@ -94,6 +94,12 @@ func load(r Run) []loaded {
 					st.calls, st.all = append(st.calls, item), append(st.all, item)
 					continue
 				}
+				if e.Command != nil {
+					item := loadCommand(e.Command)
+					item.late = e.Late
+					st.place(item, !item.undone)
+					continue
+				}
 				q := e.Query
 				id := statement{dialectOf(e.Source), q.SQL}
 				sh := shapes[id]
@@ -109,17 +115,7 @@ func load(r Run) []loaded {
 				for _, p := range q.Returned {
 					item.returned = append(item.returned, decode(types, p)...)
 				}
-				switch {
-				case q.Code != "":
-					st.failed = append(st.failed, item)
-				case sh.class == read:
-					st.reads = append(st.reads, item)
-				case q.Tx == 0 || committed[txKey{e.Source, q.Conn, q.Tx}]:
-					st.writes = append(st.writes, item)
-				default:
-					item.undone = true
-				}
-				st.all = append(st.all, item)
+				st.place(item, q.Tx == 0 || committed[txKey{e.Source, q.Conn, q.Tx}])
 			}
 			s.requests = append(s.requests, result.Scenario.Steps[i].Request)
 			s.steps = append(s.steps, st)
@@ -127,6 +123,24 @@ func load(r Run) []loaded {
 		out = append(out, s)
 	}
 	return out
+}
+
+// place puts a statement or command where it belongs. done is false when it was
+// taken back.
+func (st *step) place(q *query, done bool) {
+	switch {
+	case q.class == ignored:
+		return
+	case q.code != "":
+		st.failed = append(st.failed, q)
+	case q.class == read:
+		st.reads = append(st.reads, q)
+	case done:
+		st.writes = append(st.writes, q)
+	default:
+		q.undone = true
+	}
+	st.all = append(st.all, q)
 }
 
 type txKey struct {

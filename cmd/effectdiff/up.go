@@ -71,6 +71,7 @@ func compareUp(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, r
 	for _, v := range versions {
 		v.outgoing = shared
 		v.onCall = func(_ string, c observe.Call) { stdout.call(v.spec.Name, c) }
+		v.onCommand = func(_ string, c observe.Command) { stdout.command(v.spec.Name, c) }
 		v.onQuery = func(_ string, q pgwire.Query) { stdout.query(v.spec.Name, q) }
 		// Runs before the registry stops the service, which must not matter: a
 		// service that loses its database is stopped a moment later anyway.

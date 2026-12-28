@@ -7,8 +7,6 @@ import (
 	"maps"
 	"net"
 	"slices"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
@@ -18,17 +16,19 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/observe/httpegress"
 	"github.com/YusufDrymz/effectdiff/internal/observe/mysqlwire"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
+	"github.com/YusufDrymz/effectdiff/internal/observe/respwire"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
 	"github.com/YusufDrymz/effectdiff/internal/source"
 )
 
 // version is one side of the comparison with everything that belongs to it.
 type version struct {
-	spec    runtime.Spec
-	onQuery func(source string, q pgwire.Query)
-	onRows  func(source string, changes []observe.RowChange) // nil: not needed
-	onCall  func(source string, c observe.Call)
-	onError func(error)
+	spec      runtime.Spec
+	onQuery   func(source string, q pgwire.Query)
+	onRows    func(source string, changes []observe.RowChange) // nil: not needed
+	onCall    func(source string, c observe.Call)
+	onCommand func(source string, c observe.Command)
+	onError   func(error)
 
 	// like is another version with the same checkout, its build is used.
 	like     *version
@@ -48,10 +48,11 @@ type version struct {
 
 func newVersion(name string, tree source.Tree, runID string, cfg *config.Config, workDir string, stderr io.Writer) *version {
 	return &version{
-		built:   make(chan struct{}),
-		spec:    runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
-		onCall:  func(string, observe.Call) {},
-		onError: func(err error) { _, _ = fmt.Fprintf(stderr, "warning: %s: %v\n", name, err) },
+		built:     make(chan struct{}),
+		spec:      runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
+		onCall:    func(string, observe.Call) {},
+		onCommand: func(string, observe.Command) {},
+		onError:   func(err error) { _, _ = fmt.Fprintf(stderr, "warning: %s: %v\n", name, err) },
 	}
 }
 
@@ -146,6 +147,28 @@ func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg
 	return nil
 }
 
+func (v *version) proxyFor(db server) proxy {
+	onQuery := func(q pgwire.Query) { v.onQuery(db.Key(), q) }
+	switch db.(type) {
+	case *database.MySQL:
+		var convert observe.MySQL
+		return &mysqlwire.Proxy{Upstream: db.Addr(), OnError: v.onError, OnQuery: func(q mysqlwire.Query) {
+			for _, q := range convert.Convert(q) {
+				onQuery(q)
+			}
+		}}
+	case *database.Redis:
+		return &respwire.Proxy{Upstream: db.Addr(), OnError: v.onError, OnCommand: func(c respwire.Command) {
+			cmd := observe.Command{Start: c.Start, Name: c.Name, Keys: c.Keys, Write: c.Write, Reply: c.Reply, Err: c.Err, Lost: c.Discarded || c.Aborted}
+			for _, arg := range c.Args {
+				cmd.Args = append(cmd.Args, string(arg))
+			}
+			v.onCommand(db.Key(), cmd)
+		}}
+	}
+	return &pgwire.Proxy{Upstream: db.Addr(), OnQuery: onQuery, OnError: v.onError}
+}
+
 // server is a database of the service.
 type server interface {
 	Key() string
@@ -163,8 +186,11 @@ type proxy interface {
 }
 
 func startServer(ctx context.Context, reg *cleanup.Registry, spec database.Spec) (server, error) {
-	if config.KindOf(spec.Key) == config.Postgres {
+	switch config.KindOf(spec.Key) {
+	case config.Postgres:
 		return database.StartPostgres(ctx, reg, spec)
+	case config.Redis, config.Valkey:
+		return database.StartRedis(ctx, reg, spec)
 	}
 	return database.StartMySQL(ctx, reg, spec)
 }
@@ -175,16 +201,7 @@ func (v *version) observe(ctx context.Context, db server) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	onQuery := func(q pgwire.Query) { v.onQuery(db.Key(), q) }
-	var p proxy = &pgwire.Proxy{Upstream: db.Addr(), OnQuery: onQuery, OnError: v.onError}
-	if _, ok := db.(*database.MySQL); ok {
-		var convert observe.MySQL
-		p = &mysqlwire.Proxy{Upstream: db.Addr(), OnError: v.onError, OnQuery: func(q mysqlwire.Query) {
-			for _, q := range convert.Convert(q) {
-				onQuery(q)
-			}
-		}}
-	}
+	p := v.proxyFor(db)
 	go p.Serve(l)
 	v.proxies = append(v.proxies, p)
 	v.closers = append(v.closers, func() {
@@ -198,111 +215,4 @@ func (v *version) close() {
 	for _, c := range v.closers {
 		c()
 	}
-}
-
-// watcher reads the rows that change in one database. It is dropped after an
-// error, the statements are still there to compare.
-type watcher struct {
-	source string
-	rows   *database.RowWatcher
-	failed bool
-}
-
-func (v *version) watchRows(ctx context.Context) {
-	if v.onRows == nil {
-		return
-	}
-	for _, db := range v.databases {
-		w := &watcher{source: db.Key()}
-		v.watchers = append(v.watchers, w)
-		pg, ok := db.(*database.Postgres)
-		if !ok {
-			w.failed = true // the statements have to do
-			continue
-		}
-		rows, err := pg.WatchRows(ctx)
-		if err != nil {
-			w.failed = true
-			v.onError(err)
-			continue
-		}
-		w.rows = rows
-		v.closers = append(v.closers, func() { _ = rows.Close() })
-	}
-}
-
-// readRows passes on what changed since the last call.
-func (v *version) readRows(ctx context.Context) {
-	for _, w := range v.watchers {
-		if w.failed {
-			continue
-		}
-		changes, err := w.rows.Next(ctx)
-		if err != nil {
-			w.failed = true
-			if ctx.Err() == nil {
-				v.onError(err)
-			}
-			continue
-		}
-		v.onRows(w.source, rowChanges(changes))
-	}
-}
-
-// knowsRows reports whether every change was seen.
-func (v *version) knowsRows() bool {
-	return len(v.watchers) > 0 && !slices.ContainsFunc(v.watchers, func(w *watcher) bool { return w.failed })
-}
-
-func rowChanges(in []database.Change) []observe.RowChange {
-	columns := func(in []database.Column) []observe.Column {
-		var out []observe.Column
-		for _, c := range in {
-			out = append(out, observe.Column{Name: c.Name, Text: c.Text, Null: c.Null, Unchanged: c.Unchanged})
-		}
-		return out
-	}
-	out := make([]observe.RowChange, len(in))
-	for i, c := range in {
-		out[i] = observe.RowChange{Commit: c.Commit, Table: c.Table, Op: c.Op, Old: columns(c.Old), New: columns(c.New), Key: c.Key}
-	}
-	return out
-}
-
-// printer keeps lines from different goroutines apart.
-type printer struct {
-	mu      sync.Mutex
-	w       io.Writer
-	queries bool
-}
-
-func (p *printer) printf(format string, args ...any) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	_, _ = fmt.Fprintf(p.w, format, args...)
-}
-
-func (p *printer) query(version string, q pgwire.Query) {
-	if !p.queries {
-		return
-	}
-	p.printf("%s  %8s  %s\n", version, q.Duration.Round(10*time.Microsecond), queryText(q))
-}
-
-func (p *printer) call(version string, c observe.Call) {
-	if p.queries {
-		p.printf("%s  %8s  %s\n", version, c.End.Sub(c.Start).Round(10*time.Microsecond), callText(c))
-	}
-}
-
-// queryText shows a statement on one line, with its result.
-func queryText(q pgwire.Query) string {
-	result := strings.Join(q.Tags, ", ")
-	switch {
-	case q.Aborted:
-		result = "connection closed"
-	case q.Code != "":
-		result = "error " + q.Code + ": " + q.Message
-	}
-	return strings.Join(strings.Fields(q.SQL), " ") + "  -> " + result
 }

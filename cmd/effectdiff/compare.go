@@ -264,6 +264,7 @@ func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compa
 	for i, v := range versions {
 		collectors[i] = &observe.Collector{Busy: v.busy, Settled: v.readRows}
 		v.onQuery, v.onRows, v.onCall = collectors[i].AddQuery, collectors[i].AddRows, collectors[i].AddCall
+		v.onCommand = collectors[i].AddCommand
 	}
 	if err := startAll(ctx, c.reg, c.cfg, versions); err != nil {
 		return nil, err

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -88,6 +89,7 @@ func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID
 	events := &observe.Collector{Busy: v.busy, Settled: v.readRows}
 	v.outgoing = shared
 	v.onQuery, v.onRows, v.onCall = events.AddQuery, events.AddRows, events.AddCall
+	v.onCommand = events.AddCommand
 	if err := startAll(ctx, reg, cfg, []*version{v}); err != nil {
 		return err
 	}
@@ -163,6 +165,8 @@ func eventText(e observe.Event) string {
 	switch {
 	case e.Row != nil:
 		return "  wrote: " + e.Row.Op + " " + e.Row.Table
+	case e.Command != nil:
+		text = commandText(*e.Command)
 	case e.Call != nil:
 		text = callText(*e.Call)
 	default:
@@ -172,6 +176,10 @@ func eventText(e observe.Event) string {
 		text = "after the response: " + text
 	}
 	return text
+}
+
+func commandText(c observe.Command) string {
+	return strings.TrimSpace(c.Name+" "+strings.Join(c.Keys, " ")) + "  -> " + cmp.Or(c.Err, c.Reply)
 }
 
 func callText(c observe.Call) string {

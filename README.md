@@ -83,6 +83,12 @@ A dependency called `mysql.<name>` or `mariadb.<name>` works in the same way, wi
 
 Here writes are compared by their statements, so what a trigger or a cascade does is not visible.
 
+## Redis and Valkey
+
+`redis.<name>` and `valkey.<name>` take `version` or `image`, and `setup` steps that are commands.
+They offer `url`, `host` and `port`. Keys are compared by their pattern, `cart:42` is `cart:{id}`. A
+missing invalidation, another value in the cache or one `GET` per element is a difference.
+
 ## Other services
 
 Name the services yours calls over HTTP, and effectdiff compares what is sent to them:

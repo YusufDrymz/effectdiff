@@ -21,6 +21,9 @@ func settleStrays(runs ...Run) []Run {
 		if e.Row != nil {
 			return rowText(e.Row)
 		}
+		if e.Command != nil {
+			return commandShape(e.Command).text
+		}
 		d := dialectOf(e.Source)
 		text, ok := shapes[statement{d, e.Query.SQL}]
 		if !ok {

@@ -137,7 +137,7 @@ func rows(p *pair, found []finding.Finding, texts map[statement]string) []Row {
 				return "", ""
 			}
 			q := all[0]
-			if q.call != nil {
+			if q.sql.sql == "" { // a call or a command
 				return q.text, q.outcome()
 			}
 			if texts[q.sql] == "" {

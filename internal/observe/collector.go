@@ -16,12 +16,13 @@ const NoStep = -1
 
 // Event is something the service did: a statement, a call or a changed row.
 type Event struct {
-	Step   int    // index from Begin, or NoStep
-	Source string // dependency, for example "postgres.main"
-	Late   bool   // started after the response was complete
-	Query  *pgwire.Query
-	Call   *Call
-	Row    *RowChange
+	Step    int    // index from Begin, or NoStep
+	Source  string // dependency, for example "postgres.main"
+	Late    bool   // started after the response was complete
+	Query   *pgwire.Query
+	Call    *Call
+	Row     *RowChange
+	Command *Command
 }
 
 // Collector gathers the events of one version. Requests are sent one at a time,

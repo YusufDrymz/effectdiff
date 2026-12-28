@@ -31,6 +31,8 @@ const (
 	Postgres = "postgres"
 	MySQL    = "mysql"
 	MariaDB  = "mariadb"
+	Redis    = "redis"
+	Valkey   = "valkey"
 	HTTP     = "http"
 )
 
@@ -77,18 +79,18 @@ var PostgresVars = []string{"url", "host", "port", "user", "password", "database
 // MySQLVars are the values a MySQL or MariaDB dependency offers.
 var MySQLVars = append([]string{"dsn"}, PostgresVars...)
 
-// HTTPVars are the values an HTTP dependency offers.
+// HTTPVars are the values an HTTP service or a key value store offers.
 var HTTPVars = []string{"url", "host", "port"}
 
 // The name ends up in container names and variables.
-var dependencyName = regexp.MustCompile(`^(postgres|mysql|mariadb|http)\.[a-z][a-z0-9_]*$`)
+var dependencyName = regexp.MustCompile(`^(postgres|mysql|mariadb|redis|valkey|http)\.[a-z][a-z0-9_]*$`)
 
 func (c *Config) variables() map[string]string {
 	vars := map[string]string{PortVar: ""}
 	for key := range c.Dependencies {
 		names := PostgresVars
 		switch KindOf(key) {
-		case HTTP:
+		case HTTP, Redis, Valkey:
 			names = HTTPVars
 		case MySQL, MariaDB:
 			names = MySQLVars
@@ -128,6 +130,9 @@ func (c *Config) checkDependencies(file string, root *yaml.Node) []error {
 			if (step.Run == "") == (step.SQL == "") {
 				fail(fmt.Sprintf(`setup step %d has to be a command or "sql: <file>"`, i+1), "setup")
 			}
+			if step.SQL != "" && (KindOf(key) == Redis || KindOf(key) == Valkey) {
+				fail(fmt.Sprintf(`setup step %d: there is no SQL in %s, use a command`, i+1, key), "setup")
+			}
 			if _, err := Expand(step.Run, c.variables()); err != nil {
 				fail(err.Error(), "setup")
 			}
@@ -143,6 +148,9 @@ func IsDatabase(key string) bool { return KindOf(key) != HTTP }
 func (d Dependency) ImageOf(key string) string {
 	if d.Image != "" {
 		return d.Image
+	}
+	if KindOf(key) == Valkey {
+		return "valkey/valkey:" + strings.TrimSpace(d.Version)
 	}
 	return KindOf(key) + ":" + strings.TrimSpace(d.Version)
 }

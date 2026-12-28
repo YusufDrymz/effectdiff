@@ -23,13 +23,14 @@ var epoch = time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
 // answer is a request with its effects. Its body can contain NOW, which becomes
 // the time of the request.
 type answer struct {
-	status  int
-	body    string
-	header  http.Header
-	err     error
-	queries []pgwire.Query
-	calls   []observe.Call
-	rows    []observe.RowChange
+	status   int
+	body     string
+	header   http.Header
+	err      error
+	queries  []pgwire.Query
+	calls    []observe.Call
+	rows     []observe.RowChange
+	commands []observe.Command
 }
 
 func ok(body string, queries ...pgwire.Query) answer {
@@ -84,6 +85,10 @@ func play(after time.Duration, answers ...answer) Run {
 		for k, c := range a.calls {
 			c.Start = at.Add(time.Duration(k) * time.Millisecond)
 			st.Events = append(st.Events, observe.Event{Source: "http.pay", Call: &c})
+		}
+		for k, c := range a.commands {
+			c.Start = at.Add(time.Duration(k) * time.Millisecond)
+			st.Events = append(st.Events, observe.Event{Source: "redis.main", Command: &c})
 		}
 		for _, c := range a.rows {
 			c.Commit = at
