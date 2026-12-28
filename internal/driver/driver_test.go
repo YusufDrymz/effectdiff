@@ -23,7 +23,7 @@ func run(t *testing.T, h http.HandlerFunc, yaml string) Result {
 	if err := os.WriteFile(filepath.Join(dir, "cat.txt"), []byte("meow"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := scenario.Parse(filepath.Join(dir, "s.yaml"), []byte(yaml))
+	s, err := scenario.Parse(filepath.Join(dir, "s.yaml"), []byte(yaml), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

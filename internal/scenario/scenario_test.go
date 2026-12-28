@@ -35,7 +35,7 @@ func TestParseErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Parse("f", []byte(tt.in))
+			_, err := Parse("f", []byte(tt.in), nil)
 			if err == nil {
 				t.Fatal("no error")
 			}
@@ -79,13 +79,15 @@ func TestPathEscapes(t *testing.T) {
 }
 
 func TestExtract(t *testing.T) {
-	header := http.Header{"Location": {"/orders/7"}}
+	header := http.Header{"Location": {"/orders/7"}, "Set-Cookie": {"csrf=c1; Path=/"}}
 	body := []byte(`{"data":[{"id":12345678901234567890,"a b":"x","none":null}]}`)
 	tests := []struct{ from, want, err string }{
 		{"$.data[0].id", "12345678901234567890", ""},
 		{`$.data[0]["a b"]`, `"x"`, ""},
 		{"$.data[0].none", "null", ""},
 		{"header location", `"/orders/7"`, ""},
+		{"cookie csrf", `"c1"`, ""},
+		{"cookie other", "", "no such cookie"},
 		{"$.data[1].id", "", "no element 1"},
 		{"$.data.id", "", `no "id"`},
 		{"$.total", "", `no "total"`},
@@ -119,14 +121,14 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	all, err := Load(dir, []string{"b.yaml", "*.yaml"})
+	all, err := Load(dir, []string{"b.yaml", "*.yaml"}, nil)
 	if err != nil || len(all) != 2 || all[0].Name != "b" || all[1].Name != "a" {
 		t.Errorf("got %v, %v", all, err)
 	}
-	if _, err := Load(dir, []string{"nope/*.yaml"}); err == nil || !strings.Contains(err.Error(), "nothing matches") {
+	if _, err := Load(dir, []string{"nope/*.yaml"}, nil); err == nil || !strings.Contains(err.Error(), "nothing matches") {
 		t.Errorf("error = %v", err)
 	}
-	if _, err := Load(dir, []string{"*"}); err == nil || !strings.Contains(err.Error(), `"a" is already used`) {
+	if _, err := Load(dir, []string{"*"}, nil); err == nil || !strings.Contains(err.Error(), `"a" is already used`) {
 		t.Errorf("error = %v", err)
 	}
 }
@@ -134,5 +136,20 @@ func TestLoad(t *testing.T) {
 func FuzzParse(f *testing.F) {
 	f.Add([]byte("steps:\n  - request: POST /{{ a }}\n    body: {a: ['{{ b }}', 1.0]}\n    save: {b: '$.a[0]'}\n"))
 	f.Add([]byte("steps: &s\n  - request: GET /\n    body: *s\n"))
-	f.Fuzz(func(_ *testing.T, data []byte) { _, _ = Parse("f", data) })
+	f.Fuzz(func(_ *testing.T, data []byte) { _, _ = Parse("f", data, nil) })
+}
+
+func TestEnv(t *testing.T) {
+	t.Setenv("FROM_SHELL", "a")
+	in := []byte("steps:\n  - request: POST /\n    body: {a: '{{ env.FROM_SHELL }}', b: '{{ env.FROM_FILE }}'}\n")
+	s, err := Parse("f", in, map[string]string{"FROM_FILE": "b", "FROM_SHELL": "not used"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Vars().JSON(&s.Steps[0].Body); err != nil || string(got) != `{"a":"a","b":"b"}` {
+		t.Errorf("got %s, %v", got, err)
+	}
+	if _, err := Parse("f", in, nil); err == nil || !strings.Contains(err.Error(), "f:3: the environment variable FROM_FILE is not set") {
+		t.Errorf("error = %v", err)
+	}
 }

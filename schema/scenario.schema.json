@@ -18,7 +18,7 @@
       "properties": {
         "request": {
           "type": "string",
-          "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) +/",
+          "pattern": "^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) +(/|\\{\\{)",
           "description": "Method and path, for example \"GET /orders/{{ order }}\"."
         },
         "headers": { "$ref": "#/definitions/texts" },
@@ -42,9 +42,9 @@
         },
         "save": {
           "type": "object",
-          "description": "Variables for later steps, for example \"token: $.token\" or \"next: header Location\".",
+          "description": "Variables for later steps, for example \"token: $.token\" \"next: header Location\" or \"csrf: cookie XSRF-TOKEN\".",
           "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
-          "additionalProperties": { "type": "string", "pattern": "^(\\$|header .)" }
+          "additionalProperties": { "type": "string", "pattern": "^(\\$|header .|cookie .)" }
         }
       }
     }

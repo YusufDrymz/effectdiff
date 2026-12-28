@@ -23,6 +23,9 @@ type Scenario struct {
 	Steps []Step `yaml:"steps"`
 
 	File string `yaml:"-"`
+	// Env has the values of {{ env.NAME }}, for secrets that do not belong in the
+	// file.
+	Env map[string]string `yaml:"-"`
 }
 
 // Step is one request.
@@ -49,6 +52,17 @@ var (
 	varName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
+// Vars returns the variables a run begins with.
+func (s *Scenario) Vars() Vars {
+	vars := make(Vars, len(s.Env))
+	for name, value := range s.Env {
+		vars[envPrefix+name] = value
+	}
+	return vars
+}
+
+const envPrefix = "env."
+
 // Method returns the HTTP method.
 func (s *Step) Method() string {
 	method, _, _ := strings.Cut(s.Request, " ")
@@ -62,8 +76,9 @@ func (s *Step) Path() string {
 }
 
 // Load reads all files that match the patterns, which are relative to dir. The
-// order is that of the patterns, and by name within one.
-func Load(dir string, patterns []string) ([]*Scenario, error) {
+// order is that of the patterns, and by name within one. secrets are used for
+// {{ env.NAME }} when the environment has no such variable.
+func Load(dir string, patterns []string, secrets map[string]string) ([]*Scenario, error) {
 	var (
 		all  []*Scenario
 		errs []error
@@ -90,7 +105,7 @@ func Load(dir string, patterns []string) ([]*Scenario, error) {
 			if err != nil {
 				return nil, err
 			}
-			s, err := Parse(file, data)
+			s, err := Parse(file, data, secrets)
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -107,8 +122,8 @@ func Load(dir string, patterns []string) ([]*Scenario, error) {
 }
 
 // Parse reads one scenario.
-func Parse(file string, data []byte) (*Scenario, error) {
-	s := &Scenario{File: file}
+func Parse(file string, data []byte, secrets map[string]string) (*Scenario, error) {
+	s := &Scenario{File: file, Env: map[string]string{}}
 	root, err := strictyaml.Decode(file, data, s)
 	if err != nil {
 		return nil, err
@@ -130,6 +145,22 @@ func Parse(file string, data []byte) (*Scenario, error) {
 	}
 	known := map[string]string{}
 	var errs []error
+	for i, line := range strings.Split(string(data), "\n") {
+		for _, m := range placeholder.FindAllStringSubmatch(line, -1) {
+			name, ok := strings.CutPrefix(m[1], envPrefix)
+			if !ok {
+				continue
+			}
+			value, found := os.LookupEnv(name)
+			if !found {
+				value, found = secrets[name]
+			}
+			if !found {
+				errs = append(errs, &strictyaml.Error{File: file, Line: i + 1, Msg: fmt.Sprintf("the environment variable %s is not set", name)})
+			}
+			s.Env[name], known[m[1]] = value, ""
+		}
+	}
 	for i := range s.Steps {
 		errs = append(errs, s.Steps[i].check(file, steps.Content[i], known)...)
 	}
@@ -142,7 +173,7 @@ func (s *Step) check(file string, node *yaml.Node, known map[string]string) []er
 	fail := func(msg string, path ...string) {
 		errs = append(errs, &strictyaml.Error{File: file, Line: strictyaml.LineOf(node, path...), Msg: msg})
 	}
-	if !slices.Contains(methods, s.Method()) || !strings.HasPrefix(s.Path(), "/") {
+	if !slices.Contains(methods, s.Method()) || !strings.HasPrefix(s.Path(), "/") && !strings.HasPrefix(s.Path(), "{{") {
 		fail(fmt.Sprintf(`request must look like "GET /path", got %q`, s.Request), "request")
 	}
 

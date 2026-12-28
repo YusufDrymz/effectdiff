@@ -12,9 +12,10 @@ import (
 )
 
 // selector finds a value in a response: "$.data.items[0].id" in a JSON body, or
-// "header Location".
+// "header Location" or "cookie csrf".
 type selector struct {
 	header string
+	cookie string
 	path   []any // string for a key, int for an index
 }
 
@@ -24,8 +25,11 @@ func parseSelector(s string) (selector, error) {
 	if name, ok := strings.CutPrefix(s, "header "); ok && strings.TrimSpace(name) != "" {
 		return selector{header: strings.TrimSpace(name)}, nil
 	}
+	if name, ok := strings.CutPrefix(s, "cookie "); ok && strings.TrimSpace(name) != "" {
+		return selector{cookie: strings.TrimSpace(name)}, nil
+	}
 	rest, ok := strings.CutPrefix(s, "$")
-	bad := fmt.Errorf(`cannot read %q, expected something like "$.data[0].id" or "header Location"`, s)
+	bad := fmt.Errorf(`cannot read %q, expected something like "$.data[0].id", "header Location" or "cookie csrf"`, s)
 	if !ok {
 		return selector{}, bad
 	}
@@ -74,6 +78,14 @@ func (sel selector) find(header http.Header, body []byte) (any, error) {
 			return nil, errors.New("the response has no such header")
 		}
 		return header.Get(sel.header), nil
+	}
+	if sel.cookie != "" {
+		for _, c := range (&http.Response{Header: header}).Cookies() {
+			if c.Name == sel.cookie {
+				return c.Value, nil
+			}
+		}
+		return nil, errors.New("the response sets no such cookie")
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber() // ids can be larger than a float64 holds exactly

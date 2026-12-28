@@ -95,7 +95,7 @@ func (d *Driver) scenario(ctx context.Context, s *scenario.Scenario) (Result, er
 	}
 
 	result := Result{Scenario: s}
-	vars := scenario.Vars{}
+	vars := s.Vars()
 	for i := range s.Steps {
 		req, err := newRequest(ctx, d.URL, filepath.Dir(s.File), &s.Steps[i], vars)
 		if err != nil {

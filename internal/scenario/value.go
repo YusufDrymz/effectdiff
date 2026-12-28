@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -36,8 +37,20 @@ func (v Vars) Text(s string) (string, error) {
 	return expand(s, v.text(), func(v string) string { return v })
 }
 
-// Path replaces the variables in a path with query and escapes them.
+// Path replaces the variables in a path with query and escapes them. A variable
+// that stands alone is a whole address, as from a Location header.
 func (v Vars) Path(s string) (string, error) {
+	if m := placeholder.FindStringIndex(s); m != nil && m[0] == 0 && m[1] == len(s) {
+		address, err := v.Text(s)
+		if err != nil {
+			return "", err
+		}
+		u, err := url.Parse(address)
+		if err != nil || !strings.HasPrefix(u.Path, "/") {
+			return "", fmt.Errorf("%q is not an address on this service", address)
+		}
+		return u.RequestURI(), nil
+	}
 	path, query := s, ""
 	for i, c := range s {
 		if c == '?' {
