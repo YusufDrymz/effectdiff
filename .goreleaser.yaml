@@ -1,0 +1,54 @@
+version: 2
+
+project_name: effectdiff
+
+builds:
+  - main: ./cmd/effectdiff
+    binary: effectdiff
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/YusufDrymz/effectdiff/internal/buildinfo.version=v{{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# The GitHub Action downloads these by name, see install_release in action/run.sh.
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - README.tr.md
+      - schema/*.json
+
+checksum:
+  name_template: checksums.txt
+
+dockers_v2:
+  - images: [ghcr.io/yusufdrymz/effectdiff]
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms: [linux/amd64, linux/arm64]
+    labels:
+      org.opencontainers.image.source: https://github.com/YusufDrymz/effectdiff
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.licenses: MIT
+
+release:
+  draft: true
+  prerelease: auto
+
+changelog:
+  use: github
+  filters:
+    exclude:
+      - "^ci:"
+      - "^docs:"

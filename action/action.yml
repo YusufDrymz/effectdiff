@@ -4,7 +4,7 @@ inputs:
   version:
     description: >-
       "source" builds the action's own checkout with Go. A release (v1.2.3) or
-      "latest" downloads it, once there are releases.
+      "latest" downloads it.
     default: source
   config:
     description: Config file, relative to working-directory.
