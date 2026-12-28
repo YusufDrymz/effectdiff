@@ -89,6 +89,41 @@ Here writes are compared by their statements, so what a trigger or a cascade doe
 They offer `url`, `host` and `port`. Keys are compared by their pattern, `cart:42` is `cart:{id}`. A
 missing invalidation, another value in the cache or one `GET` per element is a difference.
 
+## Docker Compose
+
+When your project has a compose file, effectdiff can use it instead of the `version` of each
+database. Every version of the service gets a private copy of the whole environment:
+
+```yaml
+compose:
+  file: compose.yaml        # or a list
+  without: [api]            # the service under test, and what else must not start
+
+service:
+  # ...
+  env:
+    DATABASE_URL: "{{ postgres.main.url }}"
+    SEARCH_URL: "http://{{ compose.search.9200 }}"
+
+dependencies:
+  postgres.main:
+    compose: db             # a service of the compose file
+    setup: [migrate up]     # optional, runs once the services are healthy
+```
+
+The database is the one of the compose file, with its image, settings and init scripts, and the
+proxy sits in front of it as usual. User, password and database name come from the `environment`
+of the service (`POSTGRES_*`, `MYSQL_*`, `MARIADB_*`, `REDIS_PASSWORD` or `--requirepass`), with
+the defaults of the official images. `*_PASSWORD_FILE` is not supported. `{{ compose.<service>.<port> }}`
+is the address of any other service of the copy.
+
+The copy takes the compose files of the checkout, so a changed init script is part of the
+comparison. Files that git ignores, such as `.env`, are not there; variables of your shell are.
+Your running project is not touched: names and ports are different, volumes start empty. To read
+the changed rows PostgreSQL needs `wal_level=logical`, so effectdiff sets it in the copy and
+restarts it once. Where that is not possible it says so and compares the statements.
+`examples/go-postgres/effectdiff.compose.yaml` is a small example.
+
 ## Other services
 
 Name the services yours calls over HTTP, and effectdiff compares what is sent to them:

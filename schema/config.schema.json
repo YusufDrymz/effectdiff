@@ -26,10 +26,11 @@
         "^(postgres|mysql|mariadb|redis|valkey)\\.[a-z][a-z0-9_]*$": {
           "type": "object",
           "additionalProperties": false,
-          "oneOf": [{ "required": ["version"] }, { "required": ["image"] }],
+          "oneOf": [{ "required": ["version"] }, { "required": ["image"] }, { "required": ["compose"] }],
           "properties": {
             "version": { "type": ["string", "number"], "description": "Tag of the official image." },
             "image": { "type": "string" },
+            "compose": { "type": "string", "description": "A service of the compose file, instead of version and image." },
             "setup": {
               "type": "array",
               "description": "Steps that create the schema and test data.",
@@ -73,6 +74,19 @@
             }
           }
         }
+      }
+    },
+    "compose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "description": "Each version gets a private copy of this docker compose environment.",
+      "properties": {
+        "file": {
+          "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }],
+          "description": "Compose file, or several of them."
+        },
+        "without": { "type": "array", "items": { "type": "string" }, "description": "The service under test and whatever else must not start." }
       }
     },
     "scenarios": { "type": "array", "items": { "type": "string" }, "description": "Scenario files, patterns like scenarios/*.yaml work." },

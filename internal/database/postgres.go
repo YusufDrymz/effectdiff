@@ -42,11 +42,14 @@ type Postgres struct {
 	spec      Spec
 	container string
 	addr      string
+
+	user, password, database string
+	copied                   bool // part of a compose copy, there is no seed to go back to
 }
 
 // StartPostgres starts an empty server and waits until it accepts connections.
 func StartPostgres(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Postgres, error) {
-	p := &Postgres{spec: spec, container: spec.containerName()}
+	p := &Postgres{spec: spec, container: spec.containerName(), user: user, password: password, database: dbName}
 	image := spec.Dependency.ImageOf(spec.Key)
 	if err := docker.Pull(ctx, image, nil); err != nil {
 		return nil, err
@@ -76,7 +79,7 @@ func (p *Postgres) wait(ctx context.Context) error {
 	deadline := time.Now().Add(startTimeout)
 	for {
 		// Over TCP, because during initialization the server only has a socket.
-		_, err := docker.Run(ctx, "exec", p.container, "pg_isready", "-q", "-h", "127.0.0.1", "-U", user)
+		_, err := docker.Run(ctx, "exec", p.container, "pg_isready", "-q", "-h", "127.0.0.1", "-U", p.user)
 		if err == nil {
 			return nil
 		}
@@ -113,8 +116,8 @@ func (p *Postgres) Vars(addr string) map[string]string {
 	host, port, _ := net.SplitHostPort(addr)
 	k := p.spec.Key + "."
 	return map[string]string{
-		k + "url":  fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable", user, password, addr, dbName),
-		k + "host": host, k + "port": port, k + "user": user, k + "password": password, k + "database": dbName,
+		k + "url":  connectionURL("postgres", p.user, p.password, addr, p.database) + "?sslmode=disable",
+		k + "host": host, k + "port": port, k + "user": p.user, k + "password": p.password, k + "database": p.database,
 	}
 }
 
@@ -122,9 +125,12 @@ func (p *Postgres) Vars(addr string) map[string]string {
 // run. env is what the service will get, with the direct address of the server.
 func (p *Postgres) Setup(ctx context.Context, reg *cleanup.Registry, env []string, vars map[string]string) error {
 	host, port, _ := net.SplitHostPort(p.addr)
-	env = append(env, "PGHOST="+host, "PGPORT="+port, "PGUSER="+user, "PGPASSWORD="+password, "PGDATABASE="+dbName, "PGSSLMODE=disable")
+	env = append(env, "PGHOST="+host, "PGPORT="+port, "PGUSER="+p.user, "PGPASSWORD="+p.password, "PGDATABASE="+p.database, "PGSSLMODE=disable")
 	if err := p.spec.setup(ctx, reg, env, vars, p.runFile); err != nil {
 		return err
+	}
+	if p.copied {
+		return nil // every run has a new copy
 	}
 	if err := p.sql(ctx,
 		disconnect(dbName),
@@ -137,13 +143,16 @@ func (p *Postgres) Setup(ctx context.Context, reg *cleanup.Registry, env []strin
 
 func (p *Postgres) runFile(ctx context.Context, title string, f *os.File) error {
 	// psql from the image, so it does not have to be installed here.
-	_, err := docker.Cmd{Args: append([]string{"exec", "-i"}, p.psql(dbName, "-f", "-")...), Stdin: f}.Run(ctx)
+	_, err := docker.Cmd{Args: append([]string{"exec", "-i"}, p.psql(p.database, "-f", "-")...), Stdin: f}.Run(ctx)
 	return p.psqlError(ctx, title, err)
 }
 
 // Reset puts the database back to the state after setup. Open connections are
 // closed, so the service has to be started again.
 func (p *Postgres) Reset(ctx context.Context) error {
+	if p.copied {
+		return fmt.Errorf("%s: a compose copy cannot be reset, start a new one", p.spec.Key)
+	}
 	return p.sql(ctx,
 		disconnect(dbName, seedName),
 		dropSlots(dbName),
@@ -172,7 +181,7 @@ func (p *Postgres) Reset(ctx context.Context) error {
 
 // Tables returns the number of tables in the database of the service.
 func (p *Postgres) Tables(ctx context.Context) (int, error) {
-	out, err := docker.Run(ctx, "exec", p.container, "psql", "-X", "-q", "-A", "-t", "-h", "/var/run/postgresql", "-U", user, "-d", dbName,
+	out, err := docker.Run(ctx, "exec", p.container, "psql", "-X", "-q", "-A", "-t", "-h", "/var/run/postgresql", "-U", p.user, "-d", p.database,
 		"-c", "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
 	if err != nil {
 		return 0, err
@@ -210,7 +219,7 @@ func (p *Postgres) sql(ctx context.Context, statements ...string) error {
 func (p *Postgres) psql(db string, args ...string) []string {
 	return append([]string{
 		p.container, "psql", "-X", "-q", "-o", "/dev/null", "-v", "ON_ERROR_STOP=1",
-		"-h", "/var/run/postgresql", "-p", strconv.Itoa(pgPort), "-U", user, "-d", db,
+		"-h", "/var/run/postgresql", "-p", strconv.Itoa(pgPort), "-U", p.user, "-d", db,
 	}, args...)
 }
 

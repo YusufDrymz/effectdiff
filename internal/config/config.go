@@ -28,6 +28,7 @@ const (
 type Config struct {
 	Service      Service               `yaml:"service"`
 	Dependencies map[string]Dependency `yaml:"dependencies"`
+	Compose      Compose               `yaml:"compose"`
 	Scenarios    []string              `yaml:"scenarios"`
 	Settle       Settle                `yaml:"settle"`
 }
@@ -69,7 +70,7 @@ func Parse(file string, data []byte) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	errs := cfg.checkDependencies(file, root)
+	errs := append(cfg.checkCompose(file, root), cfg.checkDependencies(file, root)...)
 	if s := cfg.Settle; s.Quiet < 0 || s.Limit < 0 || s.Limit != 0 && s.Limit < s.Quiet {
 		errs = append(errs, &strictyaml.Error{File: file, Line: strictyaml.LineOf(root, "settle"), Msg: "settle needs a quiet time that is not longer than its limit"})
 	}

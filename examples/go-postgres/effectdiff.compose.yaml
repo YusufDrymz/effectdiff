@@ -1,0 +1,17 @@
+# effectdiff run --config effectdiff.compose.yaml
+compose:
+  file: compose.yaml
+
+service:
+  build: go build -o bin/example .
+  start: ./bin/example
+  ready: /healthz
+  env:
+    DATABASE_URL: "{{ postgres.main.url }}"
+
+dependencies:
+  postgres.main:
+    compose: db
+
+scenarios:
+  - scenarios/*.yaml

@@ -20,6 +20,7 @@ type Dependency struct {
 	Version string `yaml:"version"`
 	Image   string `yaml:"image"`
 	Setup   []Step `yaml:"setup"`
+	Compose string `yaml:"compose"` // a service of the compose file, instead of version and image
 
 	Upstream string `yaml:"upstream"`
 	Mode     string `yaml:"mode"`
@@ -99,6 +100,7 @@ func (c *Config) variables() map[string]string {
 			vars[key+"."+name] = ""
 		}
 	}
+	c.addComposeVars(vars)
 	return vars
 }
 
@@ -121,6 +123,8 @@ func (c *Config) checkDependencies(file string, root *yaml.Node) []error {
 		switch {
 		case dep.Upstream != "" || dep.Mode != "" || dep.Stubs != nil:
 			fail(fmt.Sprintf(`"upstream", "mode" and "stubs" are for HTTP services, %s is a database`, key))
+		case dep.Compose != "":
+			c.checkComposeDependency(key, dep, fail)
 		case dep.Version == "" && dep.Image == "":
 			fail(fmt.Sprintf(`%s needs "version", the one you run in production, or "image"`, key))
 		case dep.Version != "" && dep.Image != "":
@@ -156,8 +160,8 @@ func (d Dependency) ImageOf(key string) string {
 }
 
 func (d *Dependency) checkHTTP(key string, fail func(msg string, path ...string)) {
-	if d.Version != "" || d.Image != "" || d.Setup != nil {
-		fail(fmt.Sprintf(`"version", "image" and "setup" are for databases, %s is an HTTP service`, key))
+	if d.Version != "" || d.Image != "" || d.Setup != nil || d.Compose != "" {
+		fail(fmt.Sprintf(`"version", "image", "compose" and "setup" are for databases, %s is an HTTP service`, key))
 	}
 	if d.Mode == "" {
 		d.Mode = Recorded

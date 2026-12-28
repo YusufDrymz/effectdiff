@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
+	"github.com/YusufDrymz/effectdiff/internal/compose"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/database"
 	"github.com/YusufDrymz/effectdiff/internal/i18n"
@@ -37,6 +38,10 @@ type version struct {
 	buildErr error
 	seeded   time.Time // when the setup of the databases began
 	stage    string    // what is going on: "build", "setup" or "start"
+	stderr   io.Writer
+
+	copied   *compose.Project // the private copy of the compose environment, if any
+	copiedAt time.Time        // when its init scripts began to run
 
 	databases []server
 	proxies   []proxy
@@ -50,6 +55,7 @@ type version struct {
 func newVersion(name string, tree source.Tree, runID string, cfg *config.Config, workDir string, stderr io.Writer) *version {
 	return &version{
 		built:     make(chan struct{}),
+		stderr:    stderr,
 		spec:      runtime.Spec{RunID: runID, Name: name, Dir: tree.Dir, LogDir: workDir, Service: cfg.Service},
 		onCall:    func(string, observe.Call) {},
 		onCommand: func(string, observe.Command) {},
@@ -95,6 +101,12 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		}
 		maps.Copy(proxied, db.Vars(addr))
 	}
+	composed, composedProxied, err := v.composeVars(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	maps.Copy(direct, composed)
+	maps.Copy(proxied, composedProxied)
 	calls, err := v.answerCalls(ctx)
 	if err != nil {
 		return err
@@ -108,6 +120,9 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 	direct[config.PortVar] = "0"
 	v.stage = "setup"
 	v.seeded = time.Now()
+	if v.copied != nil {
+		v.seeded = v.copiedAt // the init scripts are part of the setup
+	}
 	for _, db := range v.databases {
 		if err := db.Setup(ctx, reg, env, direct); err != nil {
 			return err
@@ -134,14 +149,26 @@ func (v *version) build(ctx context.Context, reg *cleanup.Registry) error {
 }
 
 func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {
+	if err := v.startCompose(ctx, reg, cfg); err != nil {
+		return err
+	}
 	for _, key := range slices.Sorted(maps.Keys(cfg.Dependencies)) {
 		if !config.IsDatabase(key) {
 			continue
 		}
-		db, err := startServer(ctx, reg, database.Spec{
+		spec := database.Spec{
 			RunID: v.spec.RunID, Version: v.spec.Name, Key: key, Dependency: cfg.Dependencies[key],
 			Dir: v.spec.Dir, LogDir: v.spec.LogDir,
-		})
+		}
+		var (
+			db  server
+			err error
+		)
+		if spec.Dependency.Compose != "" {
+			db, err = v.composeServer(ctx, spec)
+		} else {
+			db, err = startServer(ctx, reg, spec)
+		}
 		if err != nil {
 			return err
 		}

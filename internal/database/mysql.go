@@ -27,11 +27,14 @@ type MySQL struct {
 	spec      Spec
 	container string
 	addr      string
+
+	user, password, database string
+	rootPassword             string
 }
 
 // StartMySQL starts an empty server and waits until it accepts connections.
 func StartMySQL(ctx context.Context, reg *cleanup.Registry, spec Spec) (*MySQL, error) {
-	m := &MySQL{spec: spec, container: spec.containerName()}
+	m := &MySQL{spec: spec, container: spec.containerName(), user: mysqlUser, password: password, database: dbName, rootPassword: password}
 	image := spec.Dependency.ImageOf(spec.Key)
 	if err := docker.Pull(ctx, image, nil); err != nil {
 		return nil, err
@@ -59,7 +62,7 @@ func (m *MySQL) wait(ctx context.Context) error {
 	deadline := time.Now().Add(2 * startTimeout) // MySQL sets itself up on the first start
 	for {
 		// Over TCP, because during initialization the server only has a socket.
-		_, err := m.client(ctx, mysqlUser, "--protocol=tcp -h 127.0.0.1 -e 'SELECT 1'", nil)
+		_, err := m.client(ctx, m.user, "--protocol=tcp -h 127.0.0.1 -e 'SELECT 1'", nil)
 		if err == nil {
 			return nil
 		}
@@ -96,10 +99,10 @@ func (m *MySQL) Vars(addr string) map[string]string {
 	host, port, _ := net.SplitHostPort(addr)
 	k := m.spec.Key + "."
 	return map[string]string{
-		k + "url": fmt.Sprintf("mysql://%s:%s@%s/%s", mysqlUser, password, addr, dbName),
+		k + "url": connectionURL("mysql", m.user, m.password, addr, m.database),
 		// The form of the Go driver.
-		k + "dsn":  fmt.Sprintf("%s:%s@tcp(%s)/%s?parseTime=true", mysqlUser, password, addr, dbName),
-		k + "host": host, k + "port": port, k + "user": mysqlUser, k + "password": password, k + "database": dbName,
+		k + "dsn":  fmt.Sprintf("%s:%s@tcp(%s)/%s?parseTime=true", m.user, m.password, addr, m.database),
+		k + "host": host, k + "port": port, k + "user": m.user, k + "password": m.password, k + "database": m.database,
 	}
 }
 
@@ -107,18 +110,22 @@ func (m *MySQL) Vars(addr string) map[string]string {
 // address of the server.
 func (m *MySQL) Setup(ctx context.Context, reg *cleanup.Registry, env []string, vars map[string]string) error {
 	host, port, _ := net.SplitHostPort(m.addr)
-	env = append(env, "MYSQL_HOST="+host, "MYSQL_TCP_PORT="+port, "MYSQL_PWD="+password)
+	env = append(env, "MYSQL_HOST="+host, "MYSQL_TCP_PORT="+port, "MYSQL_PWD="+m.password)
 	if err := m.spec.setup(ctx, reg, env, vars, m.runFile); err != nil {
 		return err
 	}
 	// The proxy cannot take part in a full login with caching_sha2_password. After
 	// one login over the socket the server only asks for the short form.
-	_, err := m.client(ctx, mysqlUser, "--protocol=socket -e 'SELECT 1'", nil)
+	_, err := m.client(ctx, m.user, "--protocol=socket -e 'SELECT 1'", nil)
 	return m.clientError(ctx, m.spec.Key, err)
 }
 
 func (m *MySQL) runFile(ctx context.Context, title string, f *os.File) error {
-	_, err := m.client(ctx, mysqlUser, dbName, f)
+	db := ""
+	if m.database != "" {
+		db = shellQuote(m.database)
+	}
+	_, err := m.client(ctx, m.user, db, f)
 	return m.clientError(ctx, title, err)
 }
 
@@ -130,8 +137,12 @@ func (m *MySQL) sql(ctx context.Context, statements string) error {
 // client runs the command line client of the image, so it does not have to be
 // installed here.
 func (m *MySQL) client(ctx context.Context, user, args string, stdin io.Reader) (string, error) {
+	secret := m.password
+	if user == "root" {
+		secret = m.rootPassword
+	}
 	return docker.Cmd{
-		Args:  []string{"exec", "-i", "-e", "MYSQL_PWD=" + password, m.container, "sh", "-c", "exec " + mysqlClient + " --batch -u " + user + " " + args},
+		Args:  []string{"exec", "-i", "-e", "MYSQL_PWD=" + secret, m.container, "sh", "-c", "exec " + mysqlClient + " --batch -u " + shellQuote(user) + " " + args},
 		Stdin: stdin,
 	}.Run(ctx)
 }
@@ -148,7 +159,7 @@ func (m *MySQL) clientError(ctx context.Context, title string, err error) error 
 
 // Tables returns the number of tables in the database of the service.
 func (m *MySQL) Tables(ctx context.Context) (int, error) {
-	out, err := m.client(ctx, mysqlUser, "--skip-column-names -e \"SELECT count(*) FROM information_schema.tables WHERE table_schema = '"+dbName+"'\"", nil)
+	out, err := m.client(ctx, m.user, "--skip-column-names -e \"SELECT count(*) FROM information_schema.tables WHERE table_schema = DATABASE()\" "+shellQuote(m.database), nil)
 	if err != nil {
 		return 0, m.clientError(ctx, m.spec.Key, err)
 	}

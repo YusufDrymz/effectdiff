@@ -98,12 +98,15 @@ func (c *checkup) examine(ctx context.Context, file, base string, stderr io.Writ
 		c.ok(i18n.F(t.ScenarioCount, "n", len(scenarios)))
 	}
 
-	if cfg.Service.Dockerfile != "" || len(cfg.Dependencies) > 0 {
+	if cfg.Service.Dockerfile != "" || len(cfg.Dependencies) > 0 || len(cfg.Compose.File) > 0 {
 		if _, err := docker.Run(ctx, "version", "--format", "{{.Server.Version}}"); err != nil {
 			c.fail(err, t.Docker)
 			return
 		}
 		c.ok(t.Docker)
+	}
+	if !c.compose(ctx, filepath.Dir(file), cfg) {
+		return
 	}
 
 	err = withRun(func(reg *cleanup.Registry, runID, workDir string) error {

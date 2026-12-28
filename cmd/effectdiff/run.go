@@ -50,7 +50,7 @@ func withRun(fn func(reg *cleanup.Registry, runID, workDir string) error) (err e
 
 func pullImages(ctx context.Context, cfg *config.Config, stderr io.Writer) error {
 	for key, dep := range cfg.Dependencies {
-		if !config.IsDatabase(key) {
+		if !config.IsDatabase(key) || dep.Compose != "" { // the copy pulls its own
 			continue
 		}
 		image := dep.ImageOf(key)

@@ -27,6 +27,7 @@ func TestKeysMatchTheCode(t *testing.T) {
 		{"config.schema.json", []string{"properties"}, reflect.TypeFor[config.Config]()},
 		{"config.schema.json", []string{"properties", "service", "properties"}, reflect.TypeFor[config.Service]()},
 		{"config.schema.json", []string{"properties", "settle", "properties"}, reflect.TypeFor[config.Settle]()},
+		{"config.schema.json", []string{"properties", "compose", "properties"}, reflect.TypeFor[config.Compose]()},
 		{"config.schema.json", []string{"properties", "dependencies", "patternProperties", `^http\.[a-z][a-z0-9_]*$`, "properties", "stubs", "items", "properties"}, reflect.TypeFor[config.Stub]()},
 	}
 	for _, tt := range tests {

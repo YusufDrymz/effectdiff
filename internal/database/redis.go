@@ -22,6 +22,7 @@ type Redis struct {
 	spec      Spec
 	container string
 	addr      string
+	password  string // empty without one
 }
 
 // StartRedis starts an empty server and waits until it answers.
@@ -38,21 +39,29 @@ func StartRedis(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Redis, 
 	if r.addr, err = docker.Address(ctx, r.container, redisPort); err != nil {
 		return nil, r.failed(ctx, "did not start")
 	}
+	return r, r.wait(ctx)
+}
+
+func (r *Redis) wait(ctx context.Context) error {
 	for deadline := time.Now().Add(startTimeout); ; time.Sleep(50 * time.Millisecond) {
-		if _, err = r.cli(ctx, "ping"); err == nil {
-			return r, nil
+		if _, err := r.cli(ctx, "ping"); err == nil {
+			return nil
 		}
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
 		if time.Now().After(deadline) {
-			return nil, r.failed(ctx, fmt.Sprintf("was not ready after %s", startTimeout))
+			return r.failed(ctx, fmt.Sprintf("was not ready after %s", startTimeout))
 		}
 	}
 }
 
 func (r *Redis) cli(ctx context.Context, args string) (string, error) {
-	return docker.Run(ctx, "exec", r.container, "sh", "-c", "exec $(command -v valkey-cli || command -v redis-cli) -e "+args)
+	call := []string{"exec"}
+	if r.password != "" {
+		call = append(call, "-e", "REDISCLI_AUTH="+r.password)
+	}
+	return docker.Run(ctx, append(call, r.container, "sh", "-c", "exec $(command -v valkey-cli || command -v redis-cli) -e "+args)...)
 }
 
 func (r *Redis) failed(ctx context.Context, what string) error {
@@ -73,7 +82,11 @@ func (r *Redis) Addr() string { return r.addr }
 func (r *Redis) Vars(addr string) map[string]string {
 	host, port, _ := net.SplitHostPort(addr)
 	k := r.spec.Key + "."
-	return map[string]string{k + "url": "redis://" + addr + "/0", k + "host": host, k + "port": port}
+	url := "redis://" + addr + "/0"
+	if r.password != "" {
+		url = connectionURL("redis", "", r.password, addr, "0")
+	}
+	return map[string]string{k + "url": url, k + "host": host, k + "port": port}
 }
 
 // Setup runs the setup steps. env is what the service will get, with the direct
