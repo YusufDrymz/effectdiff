@@ -14,7 +14,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/YusufDrymz/effectdiff/internal/compare"
 	"github.com/YusufDrymz/effectdiff/internal/finding"
+	"github.com/YusufDrymz/effectdiff/internal/htmlreport"
 )
 
 // report is the result of a comparison.
@@ -30,15 +32,9 @@ type report struct {
 	// Unstable differences did not show up in every run.
 	Unstable []finding.Finding `json:"unstable"`
 	Warnings []string          `json:"warnings"`
-	Evidence []evidence        `json:"evidence"`
-}
-
-// evidence is what both versions did for a request with findings.
-type evidence struct {
-	Scenario string   `json:"scenario"`
-	Step     int      `json:"step"`
-	Base     []string `json:"base"`
-	Head     []string `json:"head"`
+	// Groups are the findings that count, those for the same change together.
+	Groups []finding.Group `json:"groups"`
+	Steps  []compare.Step  `json:"steps"`
 }
 
 // state is the directory next to the config with the last result and the
@@ -111,8 +107,17 @@ func (s state) save(r *report) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(string(s), "last.json"), data, 0o600)
+	if err := os.WriteFile(filepath.Join(string(s), "last.json"), data, 0o600); err != nil {
+		return err
+	}
+	page, err := htmlreport.Render(r)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(s.page(), page, 0o600)
 }
+
+func (s state) page() string { return filepath.Join(string(s), "report.html") }
 
 func (s state) load() (*report, error) {
 	data, err := os.ReadFile(filepath.Join(string(s), "last.json"))
@@ -162,7 +167,7 @@ func (s style) severity(v finding.Severity) string {
 }
 
 // print shows the differences that matter. Info is only counted.
-func (r *report) print(w io.Writer) error {
+func (r *report) print(w io.Writer, page string) error {
 	st := styleFor(w)
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
@@ -214,6 +219,7 @@ func (r *report) print(w io.Writer) error {
 	if matters {
 		line("Details: effectdiff show %s", r.Findings[0].ID)
 	}
+	line("Report:  %s", page)
 	_, err := io.WriteString(w, strings.TrimRight(b.String(), "\n")+"\n")
 	return err
 }
@@ -249,28 +255,40 @@ func (r *report) printOne(w io.Writer, f finding.Finding) error {
 		fmt.Fprintf(&b, "%s, request %d\n", f.Scenario, f.Step)
 	}
 	fmt.Fprintf(&b, "\n  %s\n", f.Text())
-	for _, e := range r.Evidence {
-		if e.Scenario != f.Scenario || e.Step != f.Step {
+	for _, step := range r.Steps {
+		if step.Scenario != f.Scenario || step.Step != f.Step {
 			continue
 		}
-		for _, side := range []struct {
-			name         string
-			lines, other []string
-		}{{"base", e.Base, e.Head}, {"head", e.Head, e.Base}} {
-			fmt.Fprintf(&b, "\n%s\n", side.name)
-			left := slices.Clone(side.other)
-			for _, l := range side.lines {
-				mark, text := "  ", st.dim(l)
-				if i := slices.Index(left, l); i >= 0 {
-					left = slices.Delete(left, i, i+1)
-				} else {
-					mark, text = "> ", l // only on this side
-				}
-				b.WriteString("  " + mark + text + "\n")
-			}
+		b.WriteString("\nbase\n")
+		for _, row := range step.Rows {
+			writeSide(&b, st, row, row.Base, row.BaseNote, row.BaseCount)
 		}
+		fmt.Fprintf(&b, "    status %s\n\nhead\n", step.Base)
+		for _, row := range step.Rows {
+			writeSide(&b, st, row, row.Head, row.HeadNote, row.HeadCount)
+		}
+		fmt.Fprintf(&b, "    status %s\n", cmp.Or(step.Head, "not reached"))
 	}
 	fmt.Fprintf(&b, "\nIntended? effectdiff accept %s --reason \"...\"\n", f.ID)
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeSide prints the statement one version ran, with a mark if the other one
+// did something else.
+func writeSide(b *strings.Builder, st style, row compare.Row, sql, note string, count int) {
+	if count == 0 {
+		return
+	}
+	if count > 1 {
+		sql += fmt.Sprintf("  ×%d", count)
+	}
+	if note != "" {
+		sql += "  -> " + note
+	}
+	if row.Kind == compare.RowSame || row.Kind == compare.RowVaries {
+		fmt.Fprintf(b, "    %s\n", st.dim(sql))
+	} else {
+		fmt.Fprintf(b, "  > %s\n", sql)
+	}
 }

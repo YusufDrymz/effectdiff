@@ -23,7 +23,7 @@ import (
 )
 
 func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	r, asJSON, err := compareVersions(ctx, args, stderr)
+	r, st, asJSON, err := compareVersions(ctx, args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
 	}
@@ -40,7 +40,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		enc.SetEscapeHTML(false)
 		err = enc.Encode(r)
 	} else {
-		err = r.print(stdout)
+		err = r.print(stdout, st.page())
 	}
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "effectdiff:", err)
@@ -54,7 +54,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	return exitOK
 }
 
-func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *report, asJSON bool, err error) {
+func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *report, st state, asJSON bool, err error) {
 	fs := flag.NewFlagSet("effectdiff run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("config", config.DefaultFile, "config `file`")
@@ -67,19 +67,19 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 	}
 	args, command := splitCommand(args)
 	if err := fs.Parse(args); err != nil {
-		return nil, asJSON, err
+		return nil, st, asJSON, err
 	}
 	if command != nil && fs.NArg() > 0 {
-		return nil, asJSON, errors.New("run: use either scenario files or a test command")
+		return nil, st, asJSON, errors.New("run: use either scenario files or a test command")
 	}
 	cfg, err := config.Load(*file)
 	if err != nil {
-		return nil, asJSON, err
+		return nil, st, asJSON, err
 	}
 	var scenarios []*scenario.Scenario
 	if command == nil {
 		if scenarios, err = loadScenarios(*file, cfg, fs.Args()); err != nil {
-			return nil, asJSON, err
+			return nil, st, asJSON, err
 		}
 	}
 	err = withRun(func(reg *cleanup.Registry, runID, workDir string) error {
@@ -93,15 +93,15 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 		return err
 	})
 	if err != nil {
-		return nil, asJSON, err
+		return nil, st, asJSON, err
 	}
-	st := stateOf(*file)
+	st = stateOf(*file)
 	accepted, err := finding.LoadAccepted(st.accepted())
 	if err != nil {
-		return nil, asJSON, err
+		return nil, st, asJSON, err
 	}
 	r.accept(accepted, fs.NArg() == 0 && command == nil)
-	return r, asJSON, st.save(r)
+	return r, st, asJSON, st.save(r)
 }
 
 // splitCommand separates what follows "--".
@@ -123,6 +123,7 @@ func (r *report) accept(accepted []finding.Accepted, allScenarios bool) {
 	for i := range r.Findings {
 		r.Findings[i].ID = fmt.Sprintf("F%d", i+1)
 	}
+	r.Groups = finding.GroupAll(r.Findings)
 }
 
 type comparison struct {
@@ -167,7 +168,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	r := &report{
 		Base: base.Commit, Head: describe(head), Scenarios: len(c.scenarios),
 		Findings: []finding.Finding{}, Accepted: []finding.Finding{}, Unused: []finding.Accepted{},
-		Unstable: []finding.Finding{}, Warnings: []string{}, Evidence: []evidence{},
+		Unstable: []finding.Finding{}, Warnings: []string{}, Steps: []compare.Step{},
 	}
 	for _, result := range runs[0].Results {
 		r.Requests += len(result.Steps)
@@ -186,6 +187,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		}
 	}
 	if len(sure) == 0 && len(r.Findings) == 0 {
+		c.lineUp(r, bases, heads)
 		return r, nil
 	}
 	r.Findings = []finding.Finding{} // judged again with more runs
@@ -211,14 +213,19 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		if err := c.judgeTests(r, bases, heads); err != nil {
 			return nil, err
 		}
-		runs, _ = compare.Common([]compare.Run{runs[0], runs[1], runs[2]})
 	}
-	for _, f := range r.Findings {
-		if f.Step > 0 && !slices.ContainsFunc(r.Evidence, func(e evidence) bool { return e.Scenario == f.Scenario && e.Step == f.Step }) {
-			r.Evidence = append(r.Evidence, evidence{f.Scenario, f.Step, compare.Timeline(runs[0], f.Scenario, f.Step), compare.Timeline(runs[2], f.Scenario, f.Step)})
-		}
-	}
+	c.lineUp(r, bases, heads)
 	return r, nil
+}
+
+// lineUp records what both versions did for every request.
+func (c *comparison) lineUp(r *report, bases, heads []compare.Run) {
+	if c.tests != nil {
+		// The numbers of the requests in the findings count the common ones.
+		runs, _ := compare.Common(append(slices.Clone(bases), heads...))
+		bases, heads = runs[:len(bases)], runs[len(bases):]
+	}
+	r.Steps = compare.Steps(bases, heads, r.Findings)
 }
 
 func (c *comparison) decide(r *report, bases, heads []compare.Run) (sure, unstable []finding.Finding) {

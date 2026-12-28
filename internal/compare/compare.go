@@ -173,37 +173,6 @@ func hide(s string) string {
 	return "(hidden)"
 }
 
-// Timeline lists the statements of a request, without their values.
-func Timeline(r Run, scenario string, step int) []string {
-	for _, result := range r.Results {
-		if result.Scenario.Name != scenario || step < 1 || step > len(result.Steps) {
-			continue
-		}
-		s := result.Steps[step-1]
-		var out []string
-		events := slices.Clone(s.Events)
-		slices.SortStableFunc(events, func(a, b observe.Event) int { return a.Query.Start.Compare(b.Query.Start) })
-		for _, e := range events {
-			line := parseSQL(e.Query.SQL).text
-			if line == "" {
-				continue
-			}
-			switch {
-			case e.Query.Code != "":
-				line += "  -> error " + e.Query.Code
-			case len(e.Query.Tags) > 0:
-				line += "  -> " + strings.Join(e.Query.Tags, ", ")
-			}
-			out = append(out, line)
-		}
-		if s.Response.Err != nil {
-			return append(out, "no answer")
-		}
-		return append(out, fmt.Sprintf("status %d", s.Response.Status))
-	}
-	return nil
-}
-
 func short(s string) string {
 	const limit = 200
 	if r := []rune(s); len(r) > limit {

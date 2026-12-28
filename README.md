@@ -33,6 +33,7 @@ $ effectdiff run
        audit.order_id points to another record: 4 → 1
 
 Details: effectdiff show F1
+Report:  .effectdiff/report.html
 ```
 
 When something does not work, `effectdiff doctor` checks the setup step by step and says what
@@ -82,6 +83,9 @@ the commit where your branch left the default branch, `--base` picks another.
 The exit code is 0 when nothing important changed, 1 when something did, and 2 when the
 comparison itself failed. `--json` prints the result for other programs.
 
+- `.effectdiff/report.html` shows every request with what both versions did, side by side. It is
+  one file that works offline, so CI can keep it as an artifact. Press `?` for the keys. Values
+  that differ are in it, so treat it like a log.
 - `effectdiff show F1` explains a finding with the statements both versions ran.
 - `effectdiff accept F1 --reason "new wording"` marks it as intended. The entry goes to
   `.effectdiff/accepted.yaml`, which you commit and review with the change. When the behaviour
@@ -220,6 +224,10 @@ Git-ignored files are not part of the checkouts. If the service needs one, such 
 make build
 ./bin/effectdiff version
 ```
+
+The page of the report is written in Vue and committed as built, so the binary needs only Go.
+After a change in `web`, run `make web`, which needs Node.js 22 or later. For `npm run dev`, copy
+a `.effectdiff/last.json` to `web/dev-result.json`.
 
 ## License
 

@@ -56,8 +56,16 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // tokenize splits SQL. Whatever it cannot read ends up as symbols, the result
 // is then less precise but never wrong for equal input.
 func tokenize(s string) []token {
-	var out []token
+	out, _ := scan(s)
+	return out
+}
+
+// span is where a token is in the statement.
+type span struct{ from, to int }
+
+func scan(s string) (out []token, spans []span) {
 	for i := 0; i < len(s); {
+		from := i
 		c := s[i]
 		rest := s[i:]
 		switch {
@@ -127,8 +135,11 @@ func tokenize(s string) []token {
 			out = append(out, token{symbol, rest[:n]})
 			i += n
 		}
+		if len(out) > len(spans) {
+			spans = append(spans, span{from, i})
+		}
 	}
-	return out
+	return out, spans
 }
 
 // comment returns the length of a block comment, which can be nested.

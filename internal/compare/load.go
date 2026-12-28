@@ -29,6 +29,7 @@ type step struct {
 	reads    []*query
 	writes   []*query // only what was committed
 	failed   []*query
+	all      []*query // also what was rolled back
 }
 
 type query struct {
@@ -38,6 +39,9 @@ type query struct {
 	rows     int // affected or returned, from the command tag
 	code     string
 	message  string
+	sql      string // as sent
+	undone   bool   // rolled back
+	late     bool   // started after the response was complete
 }
 
 // value is a parameter or literal as text.
@@ -77,7 +81,7 @@ func load(r Run) []loaded {
 				if sh.class == ignored || q.Continued || q.Aborted {
 					continue
 				}
-				item := &query{shape: sh, values: values(types, sh, q.Params), rows: affected(q.Tags), code: q.Code, message: q.Message}
+				item := &query{shape: sh, values: values(types, sh, q.Params), rows: affected(q.Tags), code: q.Code, message: q.Message, sql: q.SQL, late: e.Late}
 				for _, p := range q.Returned {
 					item.returned = append(item.returned, decode(types, p)...)
 				}
@@ -88,7 +92,10 @@ func load(r Run) []loaded {
 					st.reads = append(st.reads, item)
 				case q.Tx == 0 || committed[txKey{e.Source, q.Conn, q.Tx}]:
 					st.writes = append(st.writes, item)
+				default:
+					item.undone = true
 				}
+				st.all = append(st.all, item)
 			}
 			s.requests = append(s.requests, result.Scenario.Steps[i].Request)
 			s.steps = append(s.steps, st)

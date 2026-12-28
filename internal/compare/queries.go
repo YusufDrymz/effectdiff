@@ -52,6 +52,14 @@ func match(p *pair, a, b []*query) (pairs [][2]*query, restA, restB []*query) {
 	return pairs, restA, restB
 }
 
+// place names the value at i of a write.
+func (q *query) place(i int) string {
+	if name := q.values[i].name; name != "" {
+		return q.table + "." + name
+	}
+	return fmt.Sprintf("%s value %d", q.table, i+1)
+}
+
 func counts(all []*query) map[string]int {
 	out := map[string]int{}
 	for _, q := range all {
@@ -183,10 +191,7 @@ func compareWrites(base, again, head *step, learn, judge *pair, out *collector) 
 			if judge.sameValue(x, y) || random[place{b.text, i}] {
 				continue
 			}
-			subject := b.table + "." + x.name
-			if x.name == "" {
-				subject = fmt.Sprintf("%s value %d", b.table, i+1)
-			}
+			subject := b.place(i)
 			if !x.null && refersToRecord(x.name, x.text) && (judge.ids.knows(x.text) || x.name != "") {
 				out.add(finding.Identity, subject, x.String(), y.String(), true)
 			} else {
