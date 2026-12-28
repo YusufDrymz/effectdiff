@@ -63,7 +63,7 @@ func main() {
 		// Nobody waits for the audit log.
 		go func() {
 			time.Sleep(20 * time.Millisecond)
-			if _, err := db.Exec(context.Background(), "INSERT INTO audit (order_id) VALUES ($1)", id); err != nil {
+			if _, err := db.Exec(context.Background(), "INSERT INTO audit (order_id) VALUES ($1)", 1); err != nil {
 				log.Print(err)
 			}
 		}()
