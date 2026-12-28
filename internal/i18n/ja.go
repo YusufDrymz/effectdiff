@@ -95,6 +95,7 @@ var ja = Messages{
 		Waiting:            "変更を待っています。Ctrl-C で終了します",
 		Reusing:            "{time} の base の実行結果を再利用します",
 		OpenLink:           "上のリンクをブラウザーで開いてください:",
+		Incomplete:         "ただし、すべては比較できていません。base でも最後まで動かないシナリオがあります。",
 		NoTestRequest:      "テストコマンドがリクエストを送りませんでした。${variable} のアドレスを使う必要があります",
 		ReportFormat:       "--format は markdown、junit、json のいずれかです",
 	},

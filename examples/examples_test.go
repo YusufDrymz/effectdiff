@@ -27,9 +27,6 @@ type service struct {
 	dir, file string
 	// The mistakes, each is made in file.
 	lost, wrong, twice change
-	// unseen says why the wrong record is not found yet. The test then expects
-	// nothing, so that it tells when that changes.
-	unseen string
 }
 
 var services = []service{
@@ -38,35 +35,30 @@ var services = []service{
 		change{"  await audit(id, 'created');\n", ""},
 		change{"await audit(id, 'created')", "await audit(id - 1, 'created')"},
 		change{"  const { status } = await charge(id, quantity * 500);\n", "  await charge(id, quantity * 500);\n  const { status } = await charge(id, quantity * 500);\n"},
-		"",
 	},
 	{
 		"node-prisma", "server.js",
 		change{"  await audit(id, 'created');\n", ""},
 		change{"await audit(id, 'created')", "await audit(id - 1, 'created')"},
 		change{"  const { status } = await charge(id, quantity * 500);\n", "  await charge(id, quantity * 500);\n  const { status } = await charge(id, quantity * 500);\n"},
-		"Prisma reads the whole row back, order_id then counts as a new id",
 	},
 	{
 		"python-fastapi", "main.py",
 		change{"        audit(db, order.id, \"created\")\n", ""},
 		change{`audit(db, order.id, "created")`, `audit(db, order.id - 1, "created")`},
 		change{"        order.status = charge(", "        charge(order.id, order.quantity * 500)\n        order.status = charge("},
-		"",
 	},
 	{
 		"java-spring", "src/main/java/test/example/Orders.java",
 		change{"        audit(id, \"created\");\n", ""},
 		change{`audit(id, "created")`, `audit(id - 1, "created")`},
 		change{"        String status = outgoing.charge(", "        outgoing.charge(id, in.quantity() * 500);\n        String status = outgoing.charge("},
-		"",
 	},
 	{
 		"php-pdo", "index.php",
 		change{"    audit($db, $id, 'created');\n", ""},
 		change{"audit($db, $id, 'created')", "audit($db, $id - 1, 'created')"},
 		change{"    $status = charge(", "    charge($id, $quantity * 500);\n    $status = charge("},
-		"",
 	},
 }
 
@@ -88,10 +80,6 @@ func TestExamples(t *testing.T) {
 
 	for _, s := range services {
 		t.Run(s.dir, func(t *testing.T) {
-			wrong := []string{"identity"}
-			if s.unseen != "" {
-				wrong = nil
-			}
 			tests := []struct {
 				name   string
 				change change
@@ -101,7 +89,7 @@ func TestExamples(t *testing.T) {
 				{"no change 2", change{}, nil},
 				{"no change 3", change{}, nil},
 				{"lost write", s.lost, []string{"write_lost"}},
-				{"wrong record", s.wrong, wrong},
+				{"wrong record", s.wrong, []string{"identity"}},
 				{"payment called twice", s.twice, []string{"call_count"}},
 			}
 			// One after the other, a comparison runs several copies of the

@@ -165,7 +165,7 @@ and Node.js reads the variables from version 22.21. The address in `{{ http.<nam
 the commit where your branch left the default branch, `--base` picks another.
 
 The exit code is 0 when nothing important changed, 1 when something did, and 2 when the
-comparison itself failed. `--json` prints the result for other programs.
+comparison itself failed. That includes a scenario that stops in the base version already. `--json` prints the result for other programs.
 
 - `.effectdiff/report.html` shows every request with what both versions did, side by side. It is
   one file that works offline, so CI can keep it as an artifact. Press `?` for the keys. Values
@@ -308,7 +308,8 @@ Background work that
 starts even later is still recognized when it was on time in at least one other run.
 
 There are JSON Schemas for both files in [schema](schema), and complete projects in
-[examples](examples).
+[examples](examples). [Compatibility](docs/compatibility.md) lists the languages, drivers and HTTP
+clients they try.
 
 ## Config
 

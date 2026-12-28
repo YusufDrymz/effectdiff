@@ -2,8 +2,7 @@
 
 What has been tried with the services in [examples](../examples). Each of them runs in a container
 and is compared with itself three times, which must find nothing, and with a lost write, a row that
-refers to the wrong record and a payment that is made twice. All of these are found, with the one
-exception [below](#a-wrong-reference-is-missed-when-the-insert-reads-the-whole-row-back).
+refers to the wrong record and a payment that is made twice. All of these are found.
 `.github/workflows/compat.yml` repeats this.
 
 ## Tested
@@ -26,29 +25,6 @@ Other settings, such as TLS to a database, have not been tried.
 
 ## What does not work by itself
 
-### Calls to `{{ http.<name>.url }}` from a container go through the proxy
-
-The address is on `host.docker.internal`, the service also gets `HTTP_PROXY`, and `NO_PROXY` does
-not name that host. The client then asks the proxy for the address of effectdiff itself, the call
-gets status 502 and the report says `no answer for POST http://host.docker.internal:<port>/charges`.
-Seen with `node:http`, `fetch`, requests, `RestTemplate` and the PHP curl extension.
-
-Until this is fixed, exclude the host in the config:
-
-```yaml
-service:
-  env:
-    NO_PROXY: localhost,127.0.0.1,host.docker.internal
-    no_proxy: localhost,127.0.0.1,host.docker.internal
-```
-
-Java does not read these. It gets system properties through `JAVA_TOOL_OPTIONS`, and an option on
-the command line wins over them:
-
-```sh
-java "-Dhttp.nonProxyHosts=localhost|127.*|host.docker.internal" -jar app.jar
-```
-
 ### PHP does not accept the certificate by itself
 
 With `CURL_CA_BUNDLE` set, an HTTPS call from the curl extension of the `php:8.4.29-cli-alpine3.25`
@@ -60,24 +36,3 @@ if ($bundle = getenv('CURL_CA_BUNDLE')) {
     curl_setopt($curl, CURLOPT_CAINFO, $bundle);
 }
 ```
-
-### A service that fails in both versions
-
-When a request fails in base already, for one of the reasons above for example, `effectdiff run`
-prints warnings and can still exit with 0. Read the warnings after setting up a service.
-
-## Known gaps
-
-### A wrong reference is missed when the insert reads the whole row back
-
-Prisma inserts with `RETURNING` and every column of the table. All returned values count as ids
-that the database made up, the reference among them. When head writes `order_id` 3 where base
-writes 4, the two are taken for the same record and nothing is reported. The same happens with any
-driver: in [go-postgres](../examples/go-postgres), add `RETURNING id, order_id` to the insert into
-`audit` and pass `id-1` in head. Without the `RETURNING` the change is found.
-
-### A shifted id can be reported as a wrong reference
-
-The database's ids are matched between the versions when no statement has sent the same value. With
-tiny test data that can happen by chance: the node-express and java-spring examples with
-`quantity: 2` instead of 7 report `audit.id points to another record: 2 → 1` next to the lost write.

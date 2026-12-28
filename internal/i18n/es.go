@@ -95,6 +95,7 @@ Flag de todos los comandos:
 		Waiting:            "esperando cambios, Ctrl-C para parar",
 		Reusing:            "se reutilizan las ejecuciones de base de las {time}",
 		OpenLink:           "abre el enlace de arriba en un navegador:",
+		Incomplete:         "Pero no se comparó todo: un escenario tampoco llega al final con base.",
 		NoTestRequest:      "el comando de test no envió peticiones, tiene que usar la dirección de ${variable}",
 		ReportFormat:       "--format es markdown, junit o json",
 	},

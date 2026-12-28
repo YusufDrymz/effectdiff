@@ -35,6 +35,9 @@ type report struct {
 	// Unstable differences did not show up in every run.
 	Unstable []finding.Finding `json:"unstable"`
 	Warnings []string          `json:"warnings"`
+	// Incomplete is set when a scenario stops in base already. What follows was not
+	// compared, so finding nothing says little.
+	Incomplete bool `json:"incomplete,omitempty"`
 	// Groups are the findings that count, those for the same change together.
 	Groups []finding.Group `json:"groups"`
 	Steps  []compare.Step  `json:"steps"`
@@ -208,7 +211,9 @@ func (r *report) print(w io.Writer, page string) error {
 		matters = true
 	}
 	if !matters {
-		line("%s", st.bold(m.N(t.NoDifference, r.Requests)))
+		if line("%s", st.bold(m.N(t.NoDifference, r.Requests))); r.Incomplete {
+			line("%s", t.Incomplete)
+		}
 	} else {
 		line("%s", st.bold(m.N(t.Differ, r.Requests, "different", len(places))))
 		line("")

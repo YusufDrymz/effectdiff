@@ -46,7 +46,7 @@ type RunText struct {
 	Pulling, Comparing, Confirming, Chance, Uncommitted, ScenariosOrCommand string
 
 	SameCommit, Starting, PressCtrlC, Stopping string
-	Waiting, Reusing, OpenLink                 string
+	Waiting, Reusing, OpenLink, Incomplete     string
 	NoTestRequest, ReportFormat                string
 }
 

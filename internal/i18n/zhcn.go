@@ -95,6 +95,7 @@ var zhCN = Messages{
 		Waiting:            "等待改动，按 Ctrl-C 停止",
 		Reusing:            "复用 {time} 的 base 运行结果",
 		OpenLink:           "请在浏览器中打开上面的链接:",
+		Incomplete:         "但并非全部都已比较：有场景在 base 上也未能运行到底。",
 		NoTestRequest:      "测试命令没有发送任何请求，它必须使用 ${variable} 中的地址",
 		ReportFormat:       "--format 只能是 markdown、junit 或 json",
 	},

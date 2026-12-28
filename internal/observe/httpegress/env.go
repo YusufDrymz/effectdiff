@@ -14,7 +14,8 @@ const (
 
 // Env returns the variables that make common runtimes use the proxy and trust
 // its certificate. certFile is the file written by WriteBundle, javaTruststore
-// the one written by WriteTruststore. Both may be empty.
+// the one written by WriteTruststore. Both may be empty. Calls to the hosts in
+// direct do not go through the proxy: the local addresses of the targets.
 //
 // What honours them:
 //   - Go: the proxy variables. SSL_CERT_FILE on Linux and BSD only. On macOS and
@@ -27,14 +28,16 @@ const (
 //   - Python: urllib and requests read the proxy variables, urllib trusts
 //     SSL_CERT_FILE, requests REQUESTS_CA_BUNDLE. The /usr/bin/python3 of macOS
 //     ignores SSL_CERT_FILE, urllib does not trust the CA there.
-//   - curl: the proxy variables (http_proxy in lower case only) and CURL_CA_BUNDLE.
+//   - curl, the command: the proxy variables (http_proxy in lower case only) and
+//     CURL_CA_BUNDLE. The curl extension of PHP ignores the latter.
 //   - Java: system properties, which JAVA_TOOL_OPTIONS passes in. HttpURLConnection
 //     and java.net.http follow them, many libraries with their own client do not.
-func Env(certFile, javaTruststore, proxyURL string) []string {
+func Env(certFile, javaTruststore, proxyURL string, direct ...string) []string {
+	bypass := strings.Join(append([]string{noProxy}, direct...), ",")
 	env := []string{
 		"HTTP_PROXY=" + proxyURL, "http_proxy=" + proxyURL,
 		"HTTPS_PROXY=" + proxyURL, "https_proxy=" + proxyURL,
-		"NO_PROXY=" + noProxy, "no_proxy=" + noProxy,
+		"NO_PROXY=" + bypass, "no_proxy=" + bypass,
 		"NODE_USE_ENV_PROXY=1",
 	}
 	if certFile != "" {
@@ -55,7 +58,7 @@ func Env(certFile, javaTruststore, proxyURL string) []string {
 		for _, scheme := range []string{"http", "https"} {
 			java = append(java, "-D"+scheme+".proxyHost="+host, "-D"+scheme+".proxyPort="+port)
 		}
-		java = append(java, "-Dhttp.nonProxyHosts=localhost|127.*|[::1]")
+		java = append(java, "-Dhttp.nonProxyHosts="+strings.Join(append([]string{"localhost|127.*|[::1]"}, direct...), "|"))
 	}
 	if javaTruststore != "" {
 		java = append(java, `-Djavax.net.ssl.trustStore="`+javaTruststore+`"`,

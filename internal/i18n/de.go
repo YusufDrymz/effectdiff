@@ -95,6 +95,7 @@ Flag aller Befehle:
 		Waiting:            "warte auf Änderungen, Ctrl-C beendet",
 		Reusing:            "Läufe von base von {time} werden wiederverwendet",
 		OpenLink:           "den Link oben im Browser öffnen:",
+		Incomplete:         "Aber nicht alles wurde verglichen: Ein Szenario läuft auch mit base nicht bis zum Ende.",
 		NoTestRequest:      "der Testbefehl hat keinen Request gesendet, er muss die Adresse in ${variable} nutzen",
 		ReportFormat:       "--format ist markdown, junit oder json",
 	},

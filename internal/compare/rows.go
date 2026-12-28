@@ -42,20 +42,10 @@ func written(r *observe.RowChange) (out []observe.Column) {
 	return out
 }
 
-// sent collects the values that statements carried.
-type sent map[string]bool
-
-func (s sent) add(st *step) {
-	for _, q := range st.all {
-		for _, v := range q.values {
-			s[v.text] = true
-		}
-	}
-}
-
-// generatedKeys learns the keys the database made up. When no statement has
-// carried the value, it cannot have come from the service.
-func generatedKeys(ids identities, p *pair, sentA, sentB sent) {
+// generatedKeys learns the keys the database made up, those that the INSERT
+// into the table did not carry.
+func generatedKeys(ids identities, p *pair) {
+	statements, _, _ := match(p, p.a.writes, p.b.writes)
 	pairs, _, _ := match(p, p.a.stored, p.b.stored)
 	for _, m := range pairs {
 		x, y := m[0].row, m[1].row
@@ -69,7 +59,11 @@ func generatedKeys(ids identities, p *pair, sentA, sentB sent) {
 			}
 			return r.New[i].Text
 		}
-		if a, b := key(x), key(y); a != "" && b != "" && !sentA[a] && !sentB[b] {
+		a, b := key(x), key(y)
+		fromService := slices.ContainsFunc(statements, func(s [2]*query) bool {
+			return s[0].table == x.Table && carries(s, a, b)
+		})
+		if a != "" && b != "" && !fromService {
 			ids.add(a, b)
 		}
 	}

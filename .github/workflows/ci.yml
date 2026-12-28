@@ -17,9 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - { os: macos-latest, packages: ./... }
+          # The tests with Docker take a while, those of the command most of it.
+          - { os: ubuntu-latest, packages: ./cmd/... }
+          - { os: ubuntu-latest, packages: ./action/... ./examples/... ./internal/... ./schema/... }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -28,7 +32,7 @@ jobs:
           check-latest: true
           cache: false
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: go test -race ${{ matrix.packages }}
         env:
           # The macOS runners have no Docker.
           EFFECTDIFF_TEST_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}

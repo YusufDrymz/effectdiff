@@ -96,6 +96,7 @@ Her komutta geçen flag:
 		Waiting:            "değişiklik bekleniyor, durdurmak için Ctrl-C basın",
 		Reusing:            "base için saat {time} çalıştırmaları kullanılıyor",
 		OpenLink:           "yukarıdaki bağlantıyı tarayıcıda açın:",
+		Incomplete:         "Ama her şey karşılaştırılamadı: bir senaryo base ile de sonuna kadar çalışmıyor.",
 		NoTestRequest:      "test komutu hiç istek göndermedi, ${variable} içindeki adresi kullanmalı",
 		ReportFormat:       "--format için markdown, junit veya json verin",
 	},

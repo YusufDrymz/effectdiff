@@ -7,5 +7,4 @@ RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:21.0.13.1_2-jre-noble
 COPY --from=build /app/target/orders.jar /app.jar
-# Calls to PAYMENTS_URL must not go through the proxy, see docs/compatibility.md.
-CMD ["java", "-Dhttp.nonProxyHosts=localhost|127.*|host.docker.internal", "-jar", "/app.jar"]
+CMD ["java", "-jar", "/app.jar"]

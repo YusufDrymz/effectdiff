@@ -106,3 +106,28 @@ func TestLateRowsBelongToTheirRequest(t *testing.T) {
 		t.Errorf("a slow write is a difference: %+v", got)
 	}
 }
+
+func TestReferencesAreNotGenerated(t *testing.T) {
+	// An ORM returns the whole row, the reference included.
+	run := func(id, ref string) Run {
+		return play(0, withSQL(storing(inserted("orders", "id", id), inserted("audit", "id", "1", "order_id", ref)),
+			returning(q("INSERT INTO orders (total) VALUES ($1) RETURNING id", "INSERT 0 1", 5), id),
+			returning(q("INSERT INTO audit (order_id) VALUES ($1) RETURNING id, order_id", "INSERT 0 1", ref), "1", ref))...)
+	}
+	if got := Compare(run("4", "4"), run("4", "4"), run("6", "6")); len(got) != 0 {
+		t.Errorf("a shifted id is a difference: %+v", got)
+	}
+	if got := Compare(run("4", "4"), run("4", "4"), run("4", "3")); len(got) != 1 || got[0].Subject != "audit.order_id" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestKeysLikeOtherNumbers(t *testing.T) {
+	// The quantity 2 has nothing to do with the key 2.
+	run := func(key string) Run {
+		return play(0, withSQL(storing(inserted("items", "id", key, "qty", "2")), q("INSERT INTO items (qty) VALUES ($1)", "INSERT 0 1", 2))...)
+	}
+	if got := Compare(run("2"), run("2"), run("1")); len(got) != 0 {
+		t.Errorf("a generated key is a difference: %+v", got)
+	}
+}

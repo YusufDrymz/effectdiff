@@ -161,7 +161,7 @@ func (v *version) answerCalls(ctx context.Context) (map[string]string, error) {
 		dir, join = trustDir, path.Join
 		v.spec.Mounts = []runtime.Mount{{From: o.trust, To: trustDir}}
 	}
-	v.spec.Extra = httpegress.Env(join(dir, bundleFile), join(dir, truststoreFile), "http://"+forward)
+	v.spec.Extra = httpegress.Env(join(dir, bundleFile), join(dir, truststoreFile), "http://"+forward, docker.HostName)
 	return vars, nil
 }
 

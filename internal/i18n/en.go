@@ -95,6 +95,7 @@ Flags of every command:
 		Waiting:            "waiting for changes, Ctrl-C to stop",
 		Reusing:            "reusing the runs of base from {time}",
 		OpenLink:           "open the link above in a browser:",
+		Incomplete:         "But not everything was compared: a scenario does not run to its end in base either.",
 		NoTestRequest:      "the test command sent no request, it has to use the address in ${variable}",
 		ReportFormat:       "--format is markdown, junit or json",
 	},

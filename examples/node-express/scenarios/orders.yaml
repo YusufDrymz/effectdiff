@@ -1,7 +1,7 @@
 name: orders
 steps:
   - request: POST /orders
-    body: { sku: SKU-A, quantity: 7 }
+    body: { sku: SKU-A, quantity: 2 }
     save: { order: $.id }
 
   - request: GET /orders/{{ order }}

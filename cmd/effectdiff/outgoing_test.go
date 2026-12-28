@@ -106,3 +106,19 @@ func TestRecordedCalls(t *testing.T) {
 		t.Errorf("exit code %d, %d real calls, warnings %q, found %+v", code, asked.Load(), r.Warnings, r.Findings)
 	}
 }
+
+// A scenario that is broken from the start must not turn CI green.
+func TestScenarioStopsInBase(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, "service:\n  build: go build -o bin/example .\n  start: ./bin/example\n  ready: /healthz\nscenarios: [greet.yaml]\n")
+	p.write("greet.yaml", "name: greet\nsteps:\n  - request: GET /healthz\n    save: { id: $.id }\n  - request: GET /greeting\n")
+	cmd, stderr := p.command()
+	cmd.Args = append(cmd.Args[:1], "run")
+	var out strings.Builder
+	cmd.Stdout = &out
+	_ = cmd.Run()
+	p.nothingLeft()
+	if code := cmd.ProcessState.ExitCode(); code != exitError || !strings.Contains(out.String(), "not everything was compared") {
+		t.Errorf("exit code %d\n%s%s", code, &out, stderr)
+	}
+}

@@ -64,6 +64,9 @@ func (o runOptions) once(ctx context.Context, cache *baseCache, stdout, stderr i
 			return exitDifferent
 		}
 	}
+	if r.Incomplete {
+		return exitError // CI must not take it for "no difference"
+	}
 	return exitOK
 }
 
@@ -221,6 +224,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	for _, result := range runs[0].Results {
 		r.Requests += len(result.Steps)
 		if result.Stopped != "" {
+			r.Incomplete = true
 			r.Warnings = append(r.Warnings, fmt.Sprintf("%s stops at request %d already in base: %s", result.Scenario.Name, len(result.Steps), result.Stopped))
 		}
 	}

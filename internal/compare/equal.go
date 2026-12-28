@@ -25,20 +25,18 @@ func (ids identities) knows(a string) bool { return len(ids[a]) > 0 }
 
 func findIdentities(a, b []loaded) identities {
 	ids := identities{}
-	sentA, sentB := sent{}, sent{}
 	for i := range min(len(a), len(b)) {
 		for j := range min(len(a[i].steps), len(b[i].steps)) {
 			p := &pair{a: a[i].steps[j], b: b[i].steps[j]}
-			sentA.add(p.a)
-			sentB.add(p.b)
-			generatedKeys(ids, p, sentA, sentB)
+			generatedKeys(ids, p)
 			pairs, _, _ := match(p, p.a.writes, p.b.writes)
 			for _, m := range pairs {
 				if m[0].verb != "insert" && m[0].verb != "incr" {
 					continue
 				}
 				for k := range min(len(m[0].returned), len(m[1].returned)) {
-					if x, y := m[0].returned[k], m[1].returned[k]; !x.null && !y.null {
+					// RETURNING * also gives back what the service has sent.
+					if x, y := m[0].returned[k], m[1].returned[k]; !x.null && !y.null && !carries(m, x.text, y.text) {
 						ids.add(x.text, y.text)
 					}
 				}
@@ -54,6 +52,17 @@ func findIdentities(a, b []loaded) identities {
 		}
 	}
 	return ids
+}
+
+// carries reports whether both statements were sent these values in the same
+// place. The database did not make them up then.
+func carries(m [2]*query, x, y string) bool {
+	for i := range min(len(m[0].values), len(m[1].values)) {
+		if m[0].values[i].text == x && m[1].values[i].text == y {
+			return true
+		}
+	}
+	return false
 }
 
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
