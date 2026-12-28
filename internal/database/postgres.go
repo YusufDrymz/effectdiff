@@ -60,6 +60,8 @@ func StartPostgres(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Post
 		Args: []string{
 			"postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
 			"-c", "max_connections=200",
+			// For WatchRows.
+			"-c", "wal_level=logical", "-c", "max_replication_slots=20",
 		},
 	})
 	if err != nil {
@@ -184,6 +186,7 @@ func (p *Postgres) runFile(ctx context.Context, title, path string) error {
 func (p *Postgres) Reset(ctx context.Context) error {
 	return p.sql(ctx,
 		disconnect(dbName, seedName),
+		dropSlots(dbName),
 		"DROP DATABASE IF EXISTS "+dbName,
 		"CREATE DATABASE "+dbName+" TEMPLATE "+seedName,
 		// A template does not pass on ALTER DATABASE ... SET, and migrations use it
@@ -219,6 +222,20 @@ func (p *Postgres) Tables(ctx context.Context) (int, error) {
 
 func disconnect(names ...string) string {
 	return "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('" + strings.Join(names, "','") + "')"
+}
+
+// dropSlots removes the replication slots of a database, which would keep it from
+// being dropped. A slot in use goes away only after its session has ended.
+func dropSlots(name string) string {
+	return `DO $$
+	BEGIN
+		FOR i IN 1..500 LOOP
+			PERFORM pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = '` + name + `' AND active_pid IS NOT NULL;
+			PERFORM pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = '` + name + `' AND active_pid IS NULL;
+			EXIT WHEN NOT EXISTS (SELECT 1 FROM pg_replication_slots WHERE database = '` + name + `');
+			PERFORM pg_sleep(0.01);
+		END LOOP;
+	END $$`
 }
 
 func (p *Postgres) sql(ctx context.Context, statements ...string) error {
