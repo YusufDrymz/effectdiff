@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 )
@@ -154,6 +155,25 @@ func TestWorkingTreeSnapshot(t *testing.T) {
 	}
 	if after := r.git("status", "--porcelain"); after != before {
 		t.Errorf("git status changed from\n%s\nto\n%s", before, after)
+	}
+}
+
+// An edit within the second of the commit that keeps the size of the file. Git
+// recognizes it by the time of the index, which a copy must not change.
+func TestEditInTheSameSecondAsTheCommit(t *testing.T) {
+	r := newRepo(t)
+	untilNextSecond := func() { time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + 20*time.Millisecond))) }
+	untilNextSecond()
+	r.write("app/file.txt", "abc")
+	r.commit("second")
+	r.write("app/file.txt", "xyz")
+	untilNextSecond()
+	_, head, err := r.prepare(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, head.Dir, "app/file.txt"); got != "xyz" || !head.Uncommitted {
+		t.Errorf("head has %q, uncommitted = %v", got, head.Uncommitted)
 	}
 }
 

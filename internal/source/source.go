@@ -251,5 +251,14 @@ func copyFile(dst, src string) error {
 		_ = out.Close()
 		return err
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		return err
+	}
+	// Git looks closer at files as new as the index. With a newer index it would
+	// miss an edit from the same moment that keeps the size of the file.
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	return os.Chtimes(dst, info.ModTime(), info.ModTime())
 }
