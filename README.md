@@ -114,6 +114,20 @@ refactorings to [a small shop](bench/shop), and CI fails when one is missed or r
 Not covered yet: calls to other services, effects of triggers, and results of queries that
 do not reach the response.
 
+## In CI
+
+There is a GitHub Action that keeps one comment on the pull request up to date:
+
+```yaml
+- uses: actions/checkout@v7
+  with:
+    fetch-depth: 0
+- uses: YusufDrymz/effectdiff/action@main
+```
+
+`effectdiff report` writes the last result as Markdown, JUnit or JSON for other systems.
+[docs/ci.md](docs/ci.md) has the full workflows, pull requests from forks and GitLab.
+
 ## Scenarios
 
 A scenario is a list of requests that build on each other:

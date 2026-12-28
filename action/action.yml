@@ -1,0 +1,74 @@
+name: effectdiff
+description: Compare the behaviour of a pull request with its base and report the differences.
+inputs:
+  version:
+    description: >-
+      "source" builds the action's own checkout with Go. A release (v1.2.3) or
+      "latest" downloads it, once there are releases.
+    default: source
+  config:
+    description: Config file, relative to working-directory.
+    default: effectdiff.yaml
+  args:
+    description: >-
+      More arguments of "effectdiff run", split at spaces and newlines, without
+      quoting. For example "-- npm test".
+    default: ""
+  working-directory:
+    description: Directory to run in.
+    default: .
+  comment:
+    description: Write the result into a comment of the pull request.
+    default: "true"
+  key:
+    description: Name of the service, when a repository runs the action more than once.
+    default: ""
+  token:
+    description: Token for the comment, needs "pull-requests write".
+    default: ${{ github.token }}
+outputs:
+  exit-code:
+    description: "0: no difference that matters, 1: differences, 2: the comparison failed."
+    value: ${{ steps.compare.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/run.sh" install
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+
+    - id: compare
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/run.sh" compare
+      env:
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_KEY: ${{ inputs.key }}
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: effectdiff-report${{ steps.compare.outputs.suffix }}
+        path: ${{ steps.compare.outputs.directory }}/report
+        overwrite: true
+
+    # Small and apart from the report, for the workflow that comments on forks.
+    - if: steps.compare.outputs.pull-request != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: effectdiff-comment${{ steps.compare.outputs.suffix }}
+        path: ${{ steps.compare.outputs.directory }}/comment
+        overwrite: true
+
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/run.sh" comment
+      env:
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_KEY: ${{ inputs.key }}
+        GH_TOKEN: ${{ inputs.token }}
+
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/run.sh" finish
+      env:
+        EXIT_CODE: ${{ steps.compare.outputs.exit-code }}

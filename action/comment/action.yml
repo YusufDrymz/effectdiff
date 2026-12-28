@@ -1,0 +1,23 @@
+name: effectdiff comment
+description: >-
+  Comment on a pull request from a fork with the result of another workflow run.
+  For workflows that run on workflow_run.
+inputs:
+  version:
+    description: Like the version input of the main action.
+    default: source
+  token:
+    description: Token with "actions read" and "pull-requests write".
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../run.sh" install
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../run.sh" from-run
+      env:
+        GH_TOKEN: ${{ inputs.token }}
