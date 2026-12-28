@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/YusufDrymz/effectdiff/internal/finding"
 )
@@ -47,6 +50,47 @@ func stateOf(configFile string) state {
 }
 
 func (s state) accepted() string { return filepath.Join(string(s), "accepted.yaml") }
+
+// secrets are values of {{ env.NAME }} that a recording left out of the scenario.
+// The file is not committed.
+func (s state) secrets() (map[string]string, error) {
+	data, err := os.ReadFile(s.secretsFile())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]string
+	if err := yaml.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("%s: %w", s.secretsFile(), err)
+	}
+	return out, nil
+}
+
+func (s state) secretsFile() string { return filepath.Join(string(s), "secrets.yaml") }
+
+func (s state) addSecrets(more map[string]string) error {
+	if len(more) == 0 {
+		return nil
+	}
+	all, err := s.secrets()
+	if err != nil {
+		return err
+	}
+	if all == nil {
+		all = map[string]string{}
+	}
+	maps.Copy(all, more)
+	data, err := yaml.Marshal(all)
+	if err != nil {
+		return err
+	}
+	if err := s.prepare(); err != nil {
+		return err
+	}
+	return os.WriteFile(s.secretsFile(), data, 0o600)
+}
 
 func (s state) prepare() error {
 	if err := os.MkdirAll(string(s), 0o755); err != nil {
@@ -128,15 +172,18 @@ func (r *report) print(w io.Writer) error {
 		step     int
 	}
 	places := map[place]bool{}
-	info := 0
+	info, matters := 0, false
 	for _, f := range r.Findings {
 		if f.Severity == finding.Info {
 			info++
 			continue
 		}
-		places[place{f.Scenario, f.Step}] = true
+		if f.Step > 0 {
+			places[place{f.Scenario, f.Step}] = true
+		}
+		matters = true
 	}
-	if len(places) == 0 {
+	if !matters {
 		line("%s", st.bold(fmt.Sprintf("No difference that matters in %d requests", r.Requests)))
 	} else {
 		line("%s", st.bold(fmt.Sprintf("%d of %d requests behave differently", len(places), r.Requests)))
@@ -164,7 +211,7 @@ func (r *report) print(w io.Writer) error {
 	if info > 0 {
 		line("%d harmless changes, see \"effectdiff show\"", info)
 	}
-	if len(places) > 0 {
+	if matters {
 		line("Details: effectdiff show %s", r.Findings[0].ID)
 	}
 	_, err := io.WriteString(w, strings.TrimRight(b.String(), "\n")+"\n")
@@ -197,7 +244,11 @@ func (r *report) printAll(w io.Writer) error {
 func (r *report) printOne(w io.Writer, f finding.Finding) error {
 	st := styleFor(w)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s  %s\n%s, request %d\n\n  %s\n", f.ID, st.severity(f.Severity), st.bold(f.Request), f.Scenario, f.Step, f.Text())
+	fmt.Fprintf(&b, "%s %s  %s\n", f.ID, st.severity(f.Severity), st.bold(f.Request))
+	if f.Step > 0 {
+		fmt.Fprintf(&b, "%s, request %d\n", f.Scenario, f.Step)
+	}
+	fmt.Fprintf(&b, "\n  %s\n", f.Text())
 	for _, e := range r.Evidence {
 		if e.Scenario != f.Scenario || e.Step != f.Step {
 			continue

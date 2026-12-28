@@ -176,7 +176,7 @@ func hide(s string) string {
 // Timeline lists the statements of a request, without their values.
 func Timeline(r Run, scenario string, step int) []string {
 	for _, result := range r.Results {
-		if result.Scenario.Name != scenario || step > len(result.Steps) {
+		if result.Scenario.Name != scenario || step < 1 || step > len(result.Steps) {
 			continue
 		}
 		s := result.Steps[step-1]

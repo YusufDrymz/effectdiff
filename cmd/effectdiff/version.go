@@ -64,6 +64,7 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		}
 		started <- err
 	}()
+	v.seeded = time.Now() // without a database it is as good as any other moment
 	v.stage = "build"
 	buildErr := v.build(buildCtx, reg)
 	if err := <-started; err != nil {
@@ -87,7 +88,8 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 		return err
 	}
 	direct[config.PortVar] = "0"
-	v.seeded, v.stage = time.Now(), "setup"
+	v.stage = "setup"
+	v.seeded = time.Now()
 	for _, db := range v.databases {
 		if err := db.Setup(ctx, reg, env, direct); err != nil {
 			return err

@@ -9,6 +9,8 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/compare"
@@ -60,22 +62,31 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 	head := fs.String("head", "", "`ref` with the change (default: the working tree, uncommitted changes included)")
 	fs.BoolVar(&asJSON, "json", false, "print the result as JSON")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff run [flags] [scenario file...]\n\nExit code 0: no difference that matters, 1: differences, 2: the comparison failed.")
+		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff run [flags] [scenario file...]\n       effectdiff run [flags] -- <test command>\n\nA test command finds the service at $"+urlVariable+".\n\nExit code 0: no difference that matters, 1: differences, 2: the comparison failed.")
 		fs.PrintDefaults()
 	}
+	args, command := splitCommand(args)
 	if err := fs.Parse(args); err != nil {
 		return nil, asJSON, err
+	}
+	if command != nil && fs.NArg() > 0 {
+		return nil, asJSON, errors.New("run: use either scenario files or a test command")
 	}
 	cfg, err := config.Load(*file)
 	if err != nil {
 		return nil, asJSON, err
 	}
-	scenarios, err := loadScenarios(*file, cfg, fs.Args())
-	if err != nil {
-		return nil, asJSON, err
+	var scenarios []*scenario.Scenario
+	if command == nil {
+		if scenarios, err = loadScenarios(*file, cfg, fs.Args()); err != nil {
+			return nil, asJSON, err
+		}
 	}
 	err = withRun(func(reg *cleanup.Registry, runID, workDir string) error {
-		c := comparison{reg: reg, runID: runID, workDir: workDir, cfg: cfg, scenarios: scenarios, stderr: stderr}
+		c := comparison{reg: reg, runID: runID, workDir: workDir, cfg: cfg, scenarios: scenarios, stderr: stderr, failures: map[time.Time]error{}}
+		if command != nil {
+			c.tests = &testRun{line: commandLine(command)}
+		}
 		defer c.close()
 		opts := source.Options{Dir: filepath.Dir(*file), Base: *base, Head: *head, WorkDir: workDir}
 		r, err = c.run(ctx, opts)
@@ -89,8 +100,17 @@ func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *r
 	if err != nil {
 		return nil, asJSON, err
 	}
-	r.accept(accepted, fs.NArg() == 0)
+	r.accept(accepted, fs.NArg() == 0 && command == nil)
 	return r, asJSON, st.save(r)
+}
+
+// splitCommand separates what follows "--".
+func splitCommand(args []string) (own, command []string) {
+	i := slices.Index(args, "--")
+	if i < 0 || i == len(args)-1 {
+		return args, nil
+	}
+	return args[:i], args[i+1:]
 }
 
 // accept sorts out the intended differences and numbers the others.
@@ -112,6 +132,9 @@ type comparison struct {
 	scenarios      []*scenario.Scenario
 	stderr         io.Writer
 	versions       []*version
+	tests          *testRun // instead of scenarios
+	// failures of the test command, by the start of the run.
+	failures map[time.Time]error
 }
 
 func (c *comparison) close() {
@@ -127,6 +150,9 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	}
 	if err := pullImages(ctx, c.cfg, c.stderr); err != nil {
 		return nil, err
+	}
+	if c.tests != nil {
+		c.tests.dir = head.Dir
 	}
 	_, _ = fmt.Fprintf(c.stderr, "comparing %s with %s...\n", describe(base), describe(head))
 
@@ -149,12 +175,20 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 			r.Warnings = append(r.Warnings, fmt.Sprintf("%s stops at request %d already in base: %s", result.Scenario.Name, len(result.Steps), result.Stopped))
 		}
 	}
-	r.Warnings = append(r.Warnings, compare.Unreliable(runs[0], runs[1])...)
+	if c.tests == nil {
+		r.Warnings = append(r.Warnings, compare.Unreliable(runs[0], runs[1])...)
+	}
 	bases, heads := []compare.Run{runs[0], runs[1]}, []compare.Run{runs[2]}
-	sure, _ := compare.Decide(bases, heads)
-	if len(sure) == 0 {
+	sure, _ := c.decide(r, bases, heads)
+	if c.tests != nil {
+		if err := c.judgeTests(r, bases, heads); err != nil {
+			return nil, err
+		}
+	}
+	if len(sure) == 0 && len(r.Findings) == 0 {
 		return r, nil
 	}
+	r.Findings = []finding.Finding{} // judged again with more runs
 	_, _ = fmt.Fprintln(c.stderr, "confirming the differences...")
 	// Two runs of base can agree by chance, so it runs once more as well.
 	more, err := c.execute(ctx, c.version("head-2", head, h), c.version("base-3", base, first))
@@ -162,7 +196,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		return nil, err
 	}
 	heads, bases = append(heads, more[0]), append(bases, more[1])
-	sure, unstable := compare.Decide(bases, heads)
+	sure, unstable := c.decide(r, bases, heads)
 	if slices.ContainsFunc(append(slices.Clone(sure), unstable...), func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
 		_, _ = fmt.Fprintln(c.stderr, "the scenarios involve chance, running them more often...")
 		more, err := c.execute(ctx, c.version("head-3", head, h), c.version("head-4", head, h), c.version("base-4", base, first), c.version("base-5", base, first))
@@ -170,16 +204,37 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 			return nil, err
 		}
 		heads, bases = append(heads, more[0], more[1]), append(bases, more[2], more[3])
-		sure, unstable = compare.Decide(bases, heads)
+		sure, unstable = c.decide(r, bases, heads)
 	}
 	r.Findings, r.Unstable = append(r.Findings, sure...), append(r.Unstable, unstable...)
+	if c.tests != nil {
+		if err := c.judgeTests(r, bases, heads); err != nil {
+			return nil, err
+		}
+		runs, _ = compare.Common([]compare.Run{runs[0], runs[1], runs[2]})
+	}
 	for _, f := range r.Findings {
-		if !slices.ContainsFunc(r.Evidence, func(e evidence) bool { return e.Scenario == f.Scenario && e.Step == f.Step }) {
+		if f.Step > 0 && !slices.ContainsFunc(r.Evidence, func(e evidence) bool { return e.Scenario == f.Scenario && e.Step == f.Step }) {
 			r.Evidence = append(r.Evidence, evidence{f.Scenario, f.Step, compare.Timeline(runs[0], f.Scenario, f.Step), compare.Timeline(runs[2], f.Scenario, f.Step)})
 		}
 	}
 	return r, nil
 }
+
+func (c *comparison) decide(r *report, bases, heads []compare.Run) (sure, unstable []finding.Finding) {
+	if c.tests == nil {
+		return compare.Decide(bases, heads)
+	}
+	runs, dropped := compare.Common(append(slices.Clone(bases), heads...))
+	r.Requests = len(runs[0].Results[0].Steps)
+	r.Warnings = slices.DeleteFunc(r.Warnings, func(w string) bool { return strings.HasPrefix(w, notCompared) })
+	if dropped > 0 {
+		r.Warnings = append(r.Warnings, fmt.Sprintf("%s%d requests, the tests did not send them in every run", notCompared, dropped))
+	}
+	return compare.Decide(runs[:len(bases)], runs[len(bases):])
+}
+
+const notCompared = "not compared: "
 
 func (c *comparison) version(name string, tree source.Tree, like *version) *version {
 	v := newVersion(name, tree, c.runID, c.cfg, c.workDir, c.stderr)
@@ -200,18 +255,33 @@ func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compa
 	if err := startAll(ctx, c.reg, c.cfg, versions); err != nil {
 		return nil, err
 	}
-	runs, errs := make([]compare.Run, len(versions)), make(chan error)
+	runs, failures, errs := make([]compare.Run, len(versions)), make([]error, len(versions)), make(chan error)
 	for i, v := range versions {
 		go func() {
-			d := driver.Driver{URL: v.inst.URL, Collector: collectors[i], Quiet: c.cfg.Settle.Quiet, Limit: c.cfg.Settle.Limit}
-			results, err := d.Run(ctx, c.scenarios)
+			var (
+				results []driver.Result
+				failure error
+				err     error
+			)
+			if c.tests != nil {
+				var one driver.Result
+				one, failure, err = c.tests.drive(ctx, c, v, collectors[i])
+				results = []driver.Result{one}
+			} else {
+				d := driver.Driver{URL: v.inst.URL, Collector: collectors[i], Quiet: c.cfg.Settle.Quiet, Limit: c.cfg.Settle.Limit}
+				results, err = d.Run(ctx, c.scenarios)
+			}
 			runs[i] = compare.Run{Started: v.seeded, Results: results, Stray: collectors[i].Events(observe.NoStep)}
+			failures[i] = failure
 			errs <- err
 		}()
 	}
 	var err error
 	for range versions {
 		err = errors.Join(err, <-errs)
+	}
+	for i := range runs {
+		c.failures[runs[i].Started] = failures[i]
 	}
 	return runs, err
 }

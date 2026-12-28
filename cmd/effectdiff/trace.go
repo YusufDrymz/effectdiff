@@ -49,13 +49,17 @@ func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 }
 
 func loadScenarios(configFile string, cfg *config.Config, files []string) ([]*scenario.Scenario, error) {
+	secrets, err := stateOf(configFile).secrets()
+	if err != nil {
+		return nil, err
+	}
 	if len(files) > 0 {
-		return scenario.Load(".", files)
+		return scenario.Load(".", files, secrets)
 	}
 	if len(cfg.Scenarios) == 0 {
 		return nil, fmt.Errorf(`no scenarios, add "scenarios:" to %s or name a file`, configFile)
 	}
-	return scenario.Load(filepath.Dir(configFile), cfg.Scenarios)
+	return scenario.Load(filepath.Dir(configFile), cfg.Scenarios, secrets)
 }
 
 func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID string, opts source.Options, scenarios []*scenario.Scenario, stdout, stderr io.Writer) error {

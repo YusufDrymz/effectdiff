@@ -34,6 +34,8 @@ Commands:
   init      look at the project and write a config that works
   doctor    check the config and explain what is wrong
   run       compare the behaviour of base and head
+  record    write a scenario while you use the service
+  import    write a scenario from a HAR or OpenAPI file
   show      explain a finding of the last run
   accept    mark a finding as intended
   trace     run the scenarios and show what every request does
@@ -71,6 +73,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = runInit(ctx, args[1:], stdout, stderr)
 	case "doctor":
 		err = runDoctor(ctx, args[1:], stdout, stderr)
+	case "record":
+		err = runRecord(ctx, args[1:], stdout, stderr)
+	case "import":
+		err = runImport(args[1:], stdout, stderr)
 	case "show":
 		err = runShow(args[1:], stdout, stderr)
 	case "accept":

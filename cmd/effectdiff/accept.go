@@ -46,17 +46,9 @@ func runAccept(args []string, stdout, stderr io.Writer) error {
 		_, _ = fmt.Fprintln(stderr, "Usage: effectdiff accept <finding...> --reason \"...\"")
 		fs.PrintDefaults()
 	}
-	// Flags may come after the findings, that is how people type it.
-	var ids []string
-	for rest := args; ; {
-		if err := fs.Parse(rest); err != nil {
-			return err
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		ids = append(ids, fs.Arg(0))
-		rest = fs.Args()[1:]
+	ids, err := parseMixed(fs, args)
+	if err != nil {
+		return err
 	}
 	if len(ids) == 0 {
 		return errors.New("accept: name a finding, for example F1")

@@ -47,12 +47,13 @@ const (
 	WriteRows     Kind = "write_rows"     // a write hits more or fewer rows
 	Repeated      Kind = "repeated_query" // one query per row, also called N+1
 	QueryError    Kind = "query_error"    // a statement fails now
+	Tests         Kind = "tests"          // the tests of the project fail now
 	Queries       Kind = "queries"        // other statements, no visible effect
 )
 
 var severities = map[Kind]Severity{
 	Status: Breaking, NoAnswer: Breaking, FieldMissing: Breaking, FieldNull: Breaking, FieldType: Breaking,
-	Identity: Breaking, WriteLost: Breaking,
+	Identity: Breaking, WriteLost: Breaking, Tests: Breaking,
 	FieldNew: Info, ListOrder: Info, HeaderNew: Info, Queries: Info,
 }
 
@@ -135,6 +136,7 @@ func (f Finding) Text() string {
 		WriteRows:     f.Subject + " affects " + f.Head + " rows, was " + f.Base,
 		Repeated:      "runs " + f.Head + " times, was " + f.Base + ": " + f.Subject,
 		QueryError:    "statement fails: " + f.Head + ": " + f.Subject,
+		Tests:         "the tests pass with base and fail with head: " + f.Head,
 		Queries:       "statements changed: " + change,
 	}[f.Kind]
 	if f.Count > 1 {

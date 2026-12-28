@@ -162,7 +162,9 @@ func TestWorkingTreeSnapshot(t *testing.T) {
 // recognizes it by the time of the index, which a copy must not change.
 func TestEditInTheSameSecondAsTheCommit(t *testing.T) {
 	r := newRepo(t)
-	untilNextSecond := func() { time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + 20*time.Millisecond))) }
+	untilNextSecond := func() {
+		time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + 20*time.Millisecond)))
+	}
 	untilNextSecond()
 	r.write("app/file.txt", "abc")
 	r.commit("second")

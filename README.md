@@ -146,6 +146,21 @@ place an order
        SELECT o.id, array_agg(i.sku ORDER BY i.id) FROM orders o JOIN ...  -> SELECT 4
 ```
 
+You do not have to write them by hand:
+
+- **`effectdiff record "place an order"`** starts the service with fresh test data and prints an
+  address. Use the service there, with a browser or anything else, and press Ctrl-C. Tokens and
+  the ids of what you created are taken from the responses again, and the recording is repeated
+  once to make sure that it works. `--port 8080` lets your frontend find it in the usual place.
+- **`effectdiff import har file.har`** reads what the network tab of a browser exports.
+- **`effectdiff import openapi api.yaml`** takes the GET operations that have examples.
+- **`effectdiff run -- npm test`** runs your own integration tests against both versions instead.
+  They find the service at `$EFFECTDIFF_URL`. Requests pass one at a time, so that every query
+  can be assigned to one.
+
+Passwords and keys are never written to a scenario. A recording has `{{ env.EFFECTDIFF_PASSWORD }}`
+instead, with the value in `.effectdiff/secrets.yaml`, which git ignores. In CI, set the variable.
+
 | Key of a step | Meaning |
 |---|---|
 | `request` | Method and path. Redirects are not followed |
@@ -154,7 +169,7 @@ place an order
 | `form`, `files` | Form fields and uploads, paths are relative to the scenario file |
 | `graphql` | `query`, `variables` and `operation` |
 | `text` | Sent as it is |
-| `save` | Variables for later steps: `$.data[0].id` or `header Location` |
+| `save` | Variables for later steps: `$.data[0].id`, `header Location` or `cookie csrf` |
 
 Cookies are kept within a scenario. All scenarios share one database, in the order they
 are listed in the config:
