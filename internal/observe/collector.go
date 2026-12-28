@@ -14,12 +14,14 @@ import (
 // NoStep marks events that belong to no request.
 const NoStep = -1
 
-// Event is something the service did.
+// Event is something the service did: a statement, a call or a changed row.
 type Event struct {
 	Step   int    // index from Begin, or NoStep
 	Source string // dependency, for example "postgres.main"
 	Late   bool   // started after the response was complete
 	Query  *pgwire.Query
+	Call   *Call
+	Row    *RowChange
 }
 
 // Collector gathers the events of one version. Requests are sent one at a time,
@@ -76,10 +78,21 @@ func (c *Collector) AddQuery(source string, q pgwire.Query) {
 			c.owners[key] = step
 		}
 	}
-	e := Event{Step: step, Source: source, Query: &q}
-	if step != NoStep {
-		response := c.steps[step].response
-		e.Late = !response.IsZero() && q.Start.After(response)
+	c.add(Event{Step: step, Source: source, Query: &q})
+}
+
+// AddCall records a call to another service.
+func (c *Collector) AddCall(source string, call Call) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.last = time.Now()
+	c.add(Event{Step: c.stepAt(call.Start), Source: source, Call: &call})
+}
+
+func (c *Collector) add(e Event) {
+	if e.Step != NoStep {
+		response := c.steps[e.Step].response
+		e.Late = !response.IsZero() && e.Start().After(response)
 	}
 	c.events = append(c.events, e)
 }

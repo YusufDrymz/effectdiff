@@ -49,6 +49,10 @@ const (
 	QueryError    Kind = "query_error"    // a statement fails now
 	Tests         Kind = "tests"          // the tests of the project fail now
 	Queries       Kind = "queries"        // other statements, no visible effect
+	CallLost      Kind = "call_lost"      // another service is not called any more
+	CallNew       Kind = "call_new"       // another service is called that was not before
+	CallCount     Kind = "call_count"     // it is called more or less often
+	CallValue     Kind = "call_value"     // it is sent something else
 )
 
 var severities = map[Kind]Severity{
@@ -138,6 +142,10 @@ func (f Finding) Text() string {
 		QueryError:    "statement fails: " + f.Head + ": " + f.Subject,
 		Tests:         "the tests pass with base and fail with head: " + f.Head,
 		Queries:       "statements changed: " + change,
+		CallLost:      f.Subject + " is not called any more",
+		CallNew:       f.Subject + " is called now",
+		CallCount:     f.Subject + " is called " + f.Head + " times, was " + f.Base,
+		CallValue:     f.Subject + ": " + change,
 	}[f.Kind]
 	if f.Count > 1 {
 		text += fmt.Sprintf(" (%d times)", f.Count)

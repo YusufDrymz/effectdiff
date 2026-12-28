@@ -29,11 +29,18 @@ type step struct {
 	reads    []*query
 	writes   []*query // only what was committed
 	failed   []*query
-	all      []*query // also what was rolled back
+	calls    []*query // to other services
+	stored   []*query // the rows that changed, by any means
+	rows     bool     // whether stored is known
+	all      []*query // everything, also what was rolled back
 }
 
+// query is a statement, a call or a changed row. They are compared in the same
+// way.
 type query struct {
 	*shape
+	call     *observe.Call // of class remote
+	row      *observe.RowChange
 	values   []value
 	returned []value
 	rows     int // affected or returned, from the command tag
@@ -67,10 +74,20 @@ func load(r Run) []loaded {
 	for _, result := range r.Results {
 		s := loaded{name: result.Scenario.Name}
 		for i, in := range result.Steps {
-			st := &step{started: in.Start, seeded: r.Started, response: in.Response}
+			st := &step{started: in.Start, seeded: r.Started, response: in.Response, rows: r.Rows}
 			events := slices.Clone(in.Events)
-			slices.SortStableFunc(events, func(a, b observe.Event) int { return a.Query.Start.Compare(b.Query.Start) })
+			slices.SortStableFunc(events, func(a, b observe.Event) int { return a.Start().Compare(b.Start()) })
 			for _, e := range events {
+				if e.Row != nil {
+					st.stored = append(st.stored, loadRow(e.Row))
+					continue
+				}
+				if e.Call != nil {
+					item := loadCall(e.Source, e.Call)
+					item.late = e.Late
+					st.calls, st.all = append(st.calls, item), append(st.all, item)
+					continue
+				}
 				q := e.Query
 				sh := shapes[q.SQL]
 				if sh == nil {
@@ -115,14 +132,14 @@ type txKey struct {
 func commits(r Run) map[txKey]bool {
 	out := map[txKey]bool{}
 	for _, e := range r.Stray {
-		if slices.Contains(e.Query.Tags, "COMMIT") {
+		if e.Query != nil && slices.Contains(e.Query.Tags, "COMMIT") {
 			out[txKey{e.Source, e.Query.Conn, e.Query.Tx}] = true
 		}
 	}
 	for _, result := range r.Results {
 		for _, s := range result.Steps {
 			for _, e := range s.Events {
-				if slices.Contains(e.Query.Tags, "COMMIT") {
+				if e.Query != nil && slices.Contains(e.Query.Tags, "COMMIT") {
 					out[txKey{e.Source, e.Query.Conn, e.Query.Tx}] = true
 				}
 			}

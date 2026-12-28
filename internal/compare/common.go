@@ -31,7 +31,7 @@ func Common(runs []Run) (out []Run, dropped int) {
 			}
 		}
 		dropped = max(dropped, len(in.Steps)-len(kept.Steps))
-		out = append(out, Run{Started: r.Started, Results: []driver.Result{kept}, Stray: r.Stray})
+		out = append(out, Run{Started: r.Started, Results: []driver.Result{kept}, Stray: r.Stray, Rows: r.Rows})
 	}
 	return out, dropped
 }

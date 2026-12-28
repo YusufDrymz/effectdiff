@@ -21,6 +21,7 @@ type Run struct {
 	Started time.Time // when the test data was created
 	Results []driver.Result
 	Stray   []observe.Event // outside of any request
+	Rows    bool            // the changed rows are known, not only the statements
 }
 
 // Decide compares all runs there are so far, at least two of base and one of
@@ -133,6 +134,7 @@ func compareStep(base, again, head *step, noiseIDs, ids identities, out *collect
 	judge := &pair{a: base, b: head, ids: ids}
 	chance = compareResponse(base.response, again.response, head.response, learn, judge, out)
 	compareQueries(base, again, head, learn, judge, out)
+	compareCalls(base, again, head, learn, judge, out)
 	return chance || slices.ContainsFunc(base.reads, func(q *query) bool { return strings.Contains(q.text, "random ( )") })
 }
 
@@ -167,7 +169,7 @@ func (c *collector) add(kind finding.Kind, subject, base, head string, volatile 
 var sensitive = regexp.MustCompile(`(?i)password|passwd|secret|token|authorization|api_?key|credential|session|set-cookie [^ ]+$`)
 
 func hide(s string) string {
-	if s == "" || s == "null" || s == "NULL" {
+	if slices.Contains([]string{"", "null", "NULL", present, nothing}, s) {
 		return s
 	}
 	return "(hidden)"

@@ -28,6 +28,8 @@ type answer struct {
 	header  http.Header
 	err     error
 	queries []pgwire.Query
+	calls   []observe.Call
+	rows    []observe.RowChange
 }
 
 func ok(body string, queries ...pgwire.Query) answer {
@@ -67,6 +69,7 @@ func play(after time.Duration, answers ...answer) Run {
 	start := epoch.Add(after)
 	s := &scenario.Scenario{Name: "s"}
 	r := driver.Result{Scenario: s}
+	watched := false
 	for i, a := range answers {
 		at := start.Add(time.Duration(i+1) * time.Second)
 		s.Steps = append(s.Steps, scenario.Step{Request: "GET /"})
@@ -78,9 +81,18 @@ func play(after time.Duration, answers ...answer) Run {
 			q.Start = at.Add(time.Duration(k) * time.Millisecond)
 			st.Events = append(st.Events, observe.Event{Source: "pg", Query: &q})
 		}
+		for k, c := range a.calls {
+			c.Start = at.Add(time.Duration(k) * time.Millisecond)
+			st.Events = append(st.Events, observe.Event{Source: "http.pay", Call: &c})
+		}
+		for _, c := range a.rows {
+			c.Commit = at
+			st.Events = append(st.Events, observe.Event{Source: "pg", Row: &c})
+		}
+		watched = watched || a.rows != nil
 		r.Steps = append(r.Steps, st)
 	}
-	return Run{Started: start, Results: []driver.Result{r}}
+	return Run{Started: start, Results: []driver.Result{r}, Rows: watched}
 }
 
 func one(a answer) []answer { return []answer{a} }

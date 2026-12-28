@@ -32,7 +32,7 @@ func (f Finding) groupKey() string {
 		return string(f.Kind) + "\x00" + f.name() // every record has another value
 	case ListLength, ListOrder:
 		return string(f.Kind) + "\x00" + f.Subject + "\x00" + f.Request
-	case Identity, Repeated, QueryError:
+	case Identity, Repeated, QueryError, CallLost, CallNew:
 		return string(f.Kind) + "\x00" + f.Subject
 	}
 	return strings.Join([]string{string(f.Kind), f.Subject, f.Base, f.Head}, "\x00")

@@ -59,6 +59,27 @@ dependencies:
 	}
 }
 
+func TestParseHTTP(t *testing.T) {
+	cfg, err := Parse("f", []byte(`
+service:
+  start: ./api
+  env: {PAY: "{{ http.pay.url }}/v1"}
+dependencies:
+  http.pay: {upstream: "https://api.pay.example"}
+  http.users:
+    stubs: [{request: GET /customers/*, body: {name: Ada}}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := cfg.Dependencies["http.pay"]; d.Mode != Recorded {
+		t.Errorf("mode = %q", d.Mode)
+	}
+	if d := cfg.Dependencies["http.users"]; d.Mode != Stubbed || d.Stubs[0].Status != 200 {
+		t.Errorf("got %+v", d)
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	tests := []struct {
 		name, in string
@@ -85,6 +106,12 @@ func TestParseErrors(t *testing.T) {
 		{"dependency without version", "service: {start: x}\ndependencies:\n  postgres.main: {}\n", []string{`f:3: postgres.main needs "version"`}},
 		{"version and image", "service: {start: x}\ndependencies:\n  postgres.main:\n    version: 16\n    image: y\n", []string{"f:5: use either"}},
 		{"unknown kind", "service: {start: x}\ndependencies:\n  oracle.main: {version: 1}\n", []string{`f:3: invalid dependency "oracle.main"`}},
+		{"http without upstream", "service: {start: x}\ndependencies:\n  http.pay: {}\n", []string{`f:3: http.pay needs "upstream"`}},
+		{"upstream without scheme", "service: {start: x}\ndependencies:\n  http.pay:\n    upstream: pay.example\n", []string{"f:4: upstream must be"}},
+		{"unknown mode", "service: {start: x}\ndependencies:\n  http.pay:\n    upstream: https://a\n    mode: real\n", []string{`f:5: mode "real"`}},
+		{"bad stub", "service: {start: x}\ndependencies:\n  http.pay:\n    stubs: [{request: /customers}]\n", []string{`f:4: stub 1 needs a request`}},
+		{"http with setup", "service: {start: x}\ndependencies:\n  http.pay: {upstream: https://a, version: 1}\n", []string{`are for databases`}},
+		{"database with upstream", "service: {start: x}\ndependencies:\n  postgres.a: {version: 1, upstream: https://a}\n", []string{`are for HTTP services`}},
 		{"misspelled setup key", "service: {start: x}\ndependencies:\n  postgres.main:\n    version: 16\n    setup:\n      - sq: a\n", []string{`f:6: unknown key "sq", did you mean "sql"?`}},
 		{"empty setup step", "service: {start: x}\ndependencies:\n  postgres.main:\n    version: 16\n    setup: ['']\n", []string{"f:5: setup step 1 has to be"}},
 		{"variable of a missing dependency", "service:\n  start: x\n  env: {A: '{{ postgres.main.url }}'}\n", []string{`f:3: unknown variable "postgres.main.url"`}},

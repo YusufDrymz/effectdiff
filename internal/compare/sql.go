@@ -29,6 +29,7 @@ const (
 	read class = iota
 	write
 	ignored // transaction control, settings, catalog lookups of drivers
+	remote  // not SQL, a call to another service
 )
 
 type tokenKind int

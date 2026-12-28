@@ -3,6 +3,9 @@ package config
 import (
 	"fmt"
 	"maps"
+	"net/http"
+	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +20,37 @@ type Dependency struct {
 	Version string `yaml:"version"`
 	Image   string `yaml:"image"`
 	Setup   []Step `yaml:"setup"`
+
+	Upstream string `yaml:"upstream"`
+	Mode     string `yaml:"mode"`
+	Stubs    []Stub `yaml:"stubs"`
+}
+
+// The kinds of dependencies, the first part of the key.
+const (
+	Postgres = "postgres"
+	HTTP     = "http"
+)
+
+// KindOf returns the first part of the key of a dependency.
+func KindOf(key string) string {
+	kind, _, _ := strings.Cut(key, ".")
+	return kind
+}
+
+// What answers the calls to an HTTP dependency.
+const (
+	Recorded = "recorded" // a recording, the default
+	Live     = "live"     // the real service, with all consequences
+	Stubbed  = "stub"     // the answers in the config
+)
+
+// Stub is an answer to the calls that match Request, "GET /customers/*".
+type Stub struct {
+	Request string            `yaml:"request"`
+	Status  int               `yaml:"status"`
+	Headers map[string]string `yaml:"headers"`
+	Body    any               `yaml:"body"` // text, or anything else as JSON
 }
 
 // Step prepares a database: a shell command, or a file with SQL.
@@ -38,13 +72,20 @@ func (s *Step) UnmarshalYAML(node *yaml.Node) error {
 // {{ postgres.main.url }}.
 var PostgresVars = []string{"url", "host", "port", "user", "password", "database"}
 
+// HTTPVars are the values an HTTP dependency offers.
+var HTTPVars = []string{"url", "host", "port"}
+
 // The name ends up in container names and variables.
-var dependencyName = regexp.MustCompile(`^postgres\.[a-z][a-z0-9_]*$`)
+var dependencyName = regexp.MustCompile(`^(postgres|http)\.[a-z][a-z0-9_]*$`)
 
 func (c *Config) variables() map[string]string {
 	vars := map[string]string{PortVar: ""}
 	for key := range c.Dependencies {
-		for _, name := range PostgresVars {
+		names := PostgresVars
+		if KindOf(key) == HTTP {
+			names = HTTPVars
+		}
+		for _, name := range names {
 			vars[key+"."+name] = ""
 		}
 	}
@@ -59,9 +100,17 @@ func (c *Config) checkDependencies(file string, root *yaml.Node) []error {
 		}
 		dep := c.Dependencies[key]
 		if !dependencyName.MatchString(key) {
-			fail(fmt.Sprintf(`invalid dependency %q, expected a name like "postgres.main"`, key))
+			fail(fmt.Sprintf(`invalid dependency %q, expected a name like "postgres.main" or "http.payments"`, key))
+			continue
+		}
+		if KindOf(key) == HTTP {
+			dep.checkHTTP(key, fail)
+			c.Dependencies[key] = dep
+			continue
 		}
 		switch {
+		case dep.Upstream != "" || dep.Mode != "" || dep.Stubs != nil:
+			fail(fmt.Sprintf(`"upstream", "mode" and "stubs" are for HTTP services, %s is a database`, key))
 		case dep.Version == "" && dep.Image == "":
 			fail(fmt.Sprintf(`%s needs "version", the PostgreSQL version you run in production, or "image"`, key))
 		case dep.Version != "" && dep.Image != "":
@@ -85,4 +134,42 @@ func (d Dependency) PostgresImage() string {
 		return d.Image
 	}
 	return "postgres:" + strings.TrimSpace(d.Version)
+}
+
+func (d *Dependency) checkHTTP(key string, fail func(msg string, path ...string)) {
+	if d.Version != "" || d.Image != "" || d.Setup != nil {
+		fail(fmt.Sprintf(`"version", "image" and "setup" are for databases, %s is an HTTP service`, key))
+	}
+	if d.Mode == "" {
+		d.Mode = Recorded
+		if len(d.Stubs) > 0 {
+			d.Mode = Stubbed
+		}
+	}
+	if !slices.Contains([]string{Recorded, Live, Stubbed}, d.Mode) {
+		fail(fmt.Sprintf(`mode %q is not one of recorded, live and stub`, d.Mode), "mode")
+	}
+	u, err := url.Parse(d.Upstream)
+	switch {
+	case d.Upstream == "" && d.Mode != Stubbed:
+		fail(fmt.Sprintf(`%s needs "upstream", the address the service calls in production or a sandbox`, key))
+	case d.Upstream != "" && (err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == ""):
+		fail(`upstream must be an address like https://api.example.com`, "upstream")
+	}
+	if (d.Mode == Stubbed) != (len(d.Stubs) > 0) {
+		fail(`"stubs" and "mode: stub" belong together`, "stubs")
+	}
+	for i := range d.Stubs {
+		s := &d.Stubs[i]
+		method, pattern, ok := strings.Cut(s.Request, " ")
+		if _, err := path.Match(pattern, ""); !ok || method != strings.ToUpper(method) || !strings.HasPrefix(pattern, "/") || err != nil {
+			fail(fmt.Sprintf(`stub %d needs a request like "GET /customers/*"`, i+1), "stubs")
+		}
+		if s.Status == 0 {
+			s.Status = http.StatusOK
+		}
+		if s.Status < 200 || s.Status > 599 {
+			fail(fmt.Sprintf(`stub %d has the invalid status %d`, i+1, s.Status), "stubs")
+		}
+	}
 }

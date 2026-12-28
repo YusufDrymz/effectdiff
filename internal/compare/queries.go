@@ -69,7 +69,11 @@ func counts(all []*query) map[string]int {
 }
 
 func compareQueries(base, again, head *step, learn, judge *pair, out *collector) {
-	compareWrites(base, again, head, learn, judge, out)
+	if base.rows && again.rows && head.rows {
+		compareRows(base, again, head, learn, judge, out)
+	} else {
+		compareWrites(base, again, head, learn, judge, out)
+	}
 
 	pairs, lost, added := match(judge, base.reads, head.reads)
 	lost, added = settled(lost, added, base.reads, again.reads, head.reads)

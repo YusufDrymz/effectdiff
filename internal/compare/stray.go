@@ -15,6 +15,12 @@ import (
 func settleStrays(runs ...Run) []Run {
 	shapes := map[string]string{}
 	shapeOf := func(e observe.Event) string {
+		if e.Call != nil {
+			return callShape(e.Source, e.Call).text
+		}
+		if e.Row != nil {
+			return rowText(e.Row)
+		}
 		text, ok := shapes[e.Query.SQL]
 		if !ok {
 			text = parseSQL(e.Query.SQL).text
@@ -37,7 +43,7 @@ func settleStrays(runs ...Run) []Run {
 	steps := make([][]*driver.Step, len(runs))
 	shortest := -1
 	for i, r := range runs {
-		out[i] = Run{Started: r.Started, Stray: slices.Clone(r.Stray)}
+		out[i] = Run{Started: r.Started, Stray: slices.Clone(r.Stray), Rows: r.Rows}
 		for _, result := range r.Results {
 			result.Steps = slices.Clone(result.Steps)
 			for j := range result.Steps {
@@ -73,8 +79,8 @@ func settleStrays(runs ...Run) []Run {
 					// First what belongs to no request, then what the next one has more
 					// of than in the other runs.
 					k := slices.IndexFunc(out[i].Stray, func(e observe.Event) bool {
-						return shapeOf(e) == shape && e.Query.Start.After(here.Start) &&
-							(j+2 >= len(steps[i]) || e.Query.Start.Before(steps[i][j+2].Start))
+						return shapeOf(e) == shape && e.Start().After(here.Start) &&
+							(j+2 >= len(steps[i]) || e.Start().Before(steps[i][j+2].Start))
 					})
 					if k >= 0 {
 						here.Events = append(here.Events, out[i].Stray[k])

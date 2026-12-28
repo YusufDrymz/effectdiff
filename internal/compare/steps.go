@@ -34,17 +34,21 @@ const (
 	RowVaries  RowKind = "varies"  // differs, but no finding came of it
 )
 
-// Row is a statement of base next to its counterpart in head. A side that did
+// Row is a statement or a call of base next to its counterpart in head. A side that did
 // not run it has a count of 0.
 type Row struct {
-	Kind      RowKind `json:"kind"`
-	Base      string  `json:"base,omitempty"`
-	Head      string  `json:"head,omitempty"`
-	BaseCount int     `json:"base_count"`
-	HeadCount int     `json:"head_count"`
-	BaseNote  string  `json:"base_note,omitempty"` // "rolled back" or an error
-	HeadNote  string  `json:"head_note,omitempty"`
-	Late      bool    `json:"late,omitempty"` // ran after the response
+	Kind RowKind `json:"kind"`
+	Call bool    `json:"call,omitempty"` // to another service, not a statement
+	// Stored is a change of rows that no statement shows, as in "insert audit". A
+	// trigger or a cascade can be behind it.
+	Stored    bool   `json:"stored,omitempty"`
+	Base      string `json:"base,omitempty"`
+	Head      string `json:"head,omitempty"`
+	BaseCount int    `json:"base_count"`
+	HeadCount int    `json:"head_count"`
+	BaseNote  string `json:"base_note,omitempty"` // "rolled back" or an error
+	HeadNote  string `json:"head_note,omitempty"`
+	Late      bool   `json:"late,omitempty"` // ran after the response
 	// Findings are the fingerprints of the differences that show here.
 	Findings []string `json:"findings,omitempty"`
 }
@@ -77,7 +81,9 @@ func Steps(base, head []Run, found []finding.Finding) []Step {
 				other = h[i].steps[j]
 				step.Head = answered(other.response)
 			}
-			step.Rows = rows(&pair{a: st, b: other, ids: ids}, findings[place{s.name, j + 1}], texts)
+			here := findings[place{s.name, j + 1}]
+			step.Rows = rows(&pair{a: st, b: other, ids: ids}, here, texts)
+			step.Rows = append(step.Rows, storedRows(here, step.Rows)...)
 			out = append(out, step)
 		}
 	}
@@ -110,6 +116,10 @@ func (r *row) either() *query {
 
 func (q *query) outcome() string {
 	switch {
+	case q.call != nil && q.call.Unrecorded:
+		return "not recorded"
+	case q.call != nil && q.call.Err != "":
+		return "no answer"
 	case q.code != "":
 		return "error " + q.code
 	case q.undone:
@@ -121,12 +131,15 @@ func (q *query) outcome() string {
 func rows(p *pair, found []finding.Finding, texts map[string]string) []Row {
 	out := []Row{}
 	for _, r := range arrange(p) {
-		item := Row{Kind: r.kind, BaseCount: len(r.base), HeadCount: len(r.head), Late: r.either().late}
+		item := Row{Kind: r.kind, BaseCount: len(r.base), HeadCount: len(r.head), Late: r.either().late, Call: r.either().call != nil}
 		text := func(all []*query) (sql, note string) {
 			if len(all) == 0 {
 				return "", ""
 			}
 			q := all[0]
+			if q.call != nil {
+				return q.text, q.outcome()
+			}
 			if texts[q.sql] == "" {
 				texts[q.sql] = display(q.sql)
 			}
@@ -161,6 +174,9 @@ func rows(p *pair, found []finding.Finding, texts map[string]string) []Row {
 // shows reports whether the difference is visible in this row.
 func (r *row) shows(f finding.Finding) bool {
 	q := r.either()
+	if q.call != nil {
+		return (r.kind != RowSame || len(r.differs) > 0) && isAbout(f, q)
+	}
 	switch f.Kind {
 	case finding.QueryError:
 		return len(r.head) > 0 && r.head[0].code != "" && r.head[0].text == f.Subject
@@ -274,7 +290,7 @@ func arrange(p *pair) []*row {
 // differing names what is not the same in two executions of a statement.
 func differing(p *pair, m [2]*query) (out []string) {
 	b, h := m[0], m[1]
-	if b.class == read {
+	if b.class != write {
 		if !slices.EqualFunc(b.values, h.values, p.sameValue) {
 			out = append(out, "")
 		}

@@ -50,6 +50,28 @@
               }
             }
           }
+        },
+        "^http\\.[a-z][a-z0-9_]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "upstream": { "type": "string", "pattern": "^https?://", "description": "Address the service calls in production or a sandbox." },
+            "mode": { "enum": ["recorded", "live", "stub"], "description": "What answers: a recording (the default), the real service, or the stubs." },
+            "stubs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["request"],
+                "properties": {
+                  "request": { "type": "string", "pattern": "^[A-Z]+ /", "description": "Method and path, * stands for one part of the path." },
+                  "status": { "type": "integer", "minimum": 200, "maximum": 599 },
+                  "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+                  "body": { "description": "Text, or anything else to send as JSON." }
+                }
+              }
+            }
+          }
         }
       }
     },
