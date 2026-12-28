@@ -19,6 +19,7 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, packages: ./... }
+          - { os: windows-latest, packages: ./... }
           # The tests with Docker take a while, those of the command most of it.
           - { os: ubuntu-latest, packages: ./cmd/... }
           - { os: ubuntu-latest, packages: ./action/... ./examples/... ./internal/... ./schema/... }
@@ -34,7 +35,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race -timeout 22m ${{ matrix.packages }}
         env:
-          # The macOS runners have no Docker.
+          # The macOS runners have no Docker, those of Windows no Linux containers.
           EFFECTDIFF_TEST_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
       # Release binaries are built without cgo, so that has to keep working.
       - run: go build -o bin/effectdiff ./cmd/effectdiff

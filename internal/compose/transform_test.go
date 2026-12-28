@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -31,7 +32,7 @@ const userModel = `{
         {"type": "bind", "source": "DIR/init", "target": "/assets", "read_only": true},
         {"type": "bind", "source": "DIR/init/a.sql", "target": "/a.sql"},
         {"type": "bind", "source": "DIR/missing", "target": "/missing"},
-        {"type": "bind", "source": "/dev/null", "target": "/device"},
+        {"type": "bind", "source": "DEVICE", "target": "/device"},
         {"type": "tmpfs", "target": "/tmp"}
       ]
     },
@@ -105,7 +106,11 @@ func parse(t *testing.T, s string) map[string]any {
 
 func TestTransform(t *testing.T) {
 	dir := projectDir(t)
-	tr := &transform{runID: "r1", dir: dir, model: parse(t, strings.ReplaceAll(userModel, "DIR", dir))}
+	device := os.DevNull
+	if runtime.GOOS == "windows" {
+		device = "//./NUL" // the full name, a plain NUL would be relative
+	}
+	tr := &transform{runID: "r1", dir: dir, model: parse(t, strings.NewReplacer("DIR", dir, "DEVICE", device).Replace(userModel))}
 	if err := tr.apply([]string{"app", "nothing"}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +147,7 @@ func TestTransform(t *testing.T) {
 	for _, part := range []string{
 		"no active service nothing", "external_links", "network_mode host", "volumes_from container:theirs",
 		"external volume ext", "/init replaced by an empty volume at /uploads", "/missing does not exist",
-		"/dev/null is not mounted", "network outside is external", "volume data: driver settings",
+		device + " is not mounted", "network outside is external", "volume data: driver settings",
 	} {
 		if !strings.Contains(warnings, part) {
 			t.Errorf("no warning with %q in:\n%s", part, warnings)
