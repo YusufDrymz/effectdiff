@@ -35,9 +35,13 @@ func (d *Driver) NewIngress(ctx context.Context) (*Ingress, error) {
 		return nil, err
 	}
 	in := &Ingress{driver: d, proxy: record.NewProxy(target), result: Result{Scenario: &scenario.Scenario{Name: "tests"}}}
+	in.proxy.MaxBody = MaxAnswer
 	in.proxy.OnExchange = func(e record.Exchange) {
 		s := &in.result.Steps[len(in.result.Steps)-1]
-		s.Response = Response{Status: e.Status, Header: e.ResponseHeader, Body: e.ResponseBody, Duration: time.Since(s.Start)}
+		s.Response = Response{Status: e.Status, Header: e.ResponseHeader, Body: e.ResponseBody, Duration: time.Since(s.Start), TooLarge: e.ResponseCut}
+		if e.ResponseCut {
+			s.Response.Body = nil
+		}
 	}
 	return in, nil
 }

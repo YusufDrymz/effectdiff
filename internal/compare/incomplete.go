@@ -27,7 +27,7 @@ func Incomplete(base, head []Run) (out []string) {
 		for k, s := range run {
 			for j, st := range s.steps {
 				if st.response.TooLarge {
-					warn(i18n.T().Run.AnswerTooLarge, s.name, j+1, s.requests[j], "")
+					warn(i18n.For(i18n.EN).Run.AnswerTooLarge, s.name, j+1, s.requests[j], "")
 				}
 				if i < len(base) || k >= len(first) || j >= len(first[k].steps) {
 					continue
@@ -38,7 +38,7 @@ func Incomplete(base, head []Run) (out []string) {
 				for _, m := range pairs {
 					// A difference in the part that was seen is reported as such.
 					if (m[0].truncated || m[1].truncated) && !st.byRows(m[1]) && len(differing(p, m)) == 0 {
-						warn(i18n.T().Run.CutOff, s.name, j+1, s.requests[j], m[0].text)
+						warn(i18n.For(i18n.EN).Run.CutOff, s.name, j+1, s.requests[j], m[0].text)
 					}
 				}
 			}

@@ -52,3 +52,12 @@ func TestCachedIdsAreShifted(t *testing.T) {
 		t.Error("another key is no difference")
 	}
 }
+
+func TestCutCommandsAreNamed(t *testing.T) {
+	long := set("cart:7", "aaaa")
+	long.Truncated = true
+	run := play(0, caching(long)...)
+	if got := Incomplete([]Run{run, run}, []Run{run}); len(got) != 1 {
+		t.Errorf("got %q", got)
+	}
+}

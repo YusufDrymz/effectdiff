@@ -2,7 +2,9 @@ package record
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -221,4 +223,26 @@ func FuzzConvert(f *testing.F) {
 		}
 		_ = r
 	})
+}
+
+func TestProxySaysWhenABodyIsCut(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.URL.Query().Get("say")) }))
+	defer upstream.Close()
+	target, err := url.Parse(upstream.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NewProxy(target)
+	p.MaxBody = 4
+	for _, say := range []string{"four", "fives"} {
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, httptest.NewRequest("GET", "/?say="+say, nil))
+		if w.Body.String() != say {
+			t.Errorf("forwarded %q", w.Body)
+		}
+	}
+	all := p.Exchanges()
+	if all[0].ResponseCut || !all[1].ResponseCut || string(all[1].ResponseBody) != "five" {
+		t.Errorf("got %+v", all)
+	}
 }

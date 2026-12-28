@@ -12,6 +12,8 @@ type Command struct {
 	Reply string // "OK", "3", "(nil)"
 	Err   string
 	Lost  bool // part of a transaction that did not happen
+	// Truncated means that only the beginning of the arguments is known.
+	Truncated bool
 }
 
 // AddCommand records a command.

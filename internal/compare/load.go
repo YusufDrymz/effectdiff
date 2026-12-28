@@ -100,7 +100,7 @@ func load(r Run) []loaded {
 				}
 				if e.Command != nil {
 					item := names.rename(loadCommand(e.Command), e.Source)
-					item.late = e.Late
+					item.late, item.truncated = e.Late, e.Command.Truncated
 					st.place(item, !item.undone)
 					continue
 				}

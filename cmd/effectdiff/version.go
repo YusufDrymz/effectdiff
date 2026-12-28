@@ -189,7 +189,7 @@ func (v *version) proxyFor(db server) proxy {
 		}}
 	case *database.Redis:
 		return &respwire.Proxy{Upstream: db.Addr(), OnError: v.onError, OnCommand: func(c respwire.Command) {
-			cmd := observe.Command{Start: c.Start, Name: c.Name, Keys: c.Keys, Write: c.Write, Reply: c.Reply, Err: c.Err, Lost: c.Discarded || c.Aborted}
+			cmd := observe.Command{Start: c.Start, Name: c.Name, Keys: c.Keys, Write: c.Write, Reply: c.Reply, Err: c.Err, Lost: c.Discarded || c.Aborted, Truncated: c.Truncated}
 			for _, arg := range c.Args {
 				cmd.Args = append(cmd.Args, string(arg))
 			}

@@ -20,6 +20,7 @@ type Exchange struct {
 	Status         int
 	ResponseHeader http.Header
 	ResponseBody   []byte
+	ResponseCut    bool // the body was longer than what is kept
 }
 
 func mediaType(h http.Header) string {
