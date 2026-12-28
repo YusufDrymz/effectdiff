@@ -12,6 +12,9 @@ linters:
       # Spanish and Portuguese are not misspelled English.
       - path: internal/i18n/
         linters: [misspell]
+      # Test helpers close the body, the linter does not look into them.
+      - path: _test\.go
+        linters: [bodyclose]
 formatters:
   enable:
     - gofmt
