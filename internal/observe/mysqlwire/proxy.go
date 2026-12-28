@@ -32,6 +32,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/observe/budget"
 )
 
 const startupTimeout = 30 * time.Second
@@ -42,6 +44,8 @@ type Proxy struct {
 	OnQuery  func(Query) // called from many goroutines
 	// OnError reports a connection that is no longer observed.
 	OnError func(error)
+	// Queued bounds what is held for statements that wait for an answer.
+	Queued budget.Queue
 
 	mu     sync.Mutex
 	conns  map[net.Conn]struct{}
@@ -66,17 +70,18 @@ func (p *Proxy) Serve(l net.Listener) {
 			time.Sleep(10 * time.Millisecond) // out of file descriptors, for example
 			continue
 		}
-		id, ok := p.track(c)
+		id, ok := p.admit(c)
 		if !ok {
 			_ = c.Close()
 			return
 		}
-		p.wg.Go(func() {
+		go func() {
+			defer p.wg.Done()
 			defer p.untrack(c)
 			if err := p.handle(c, id); err != nil && p.OnError != nil {
 				p.OnError(fmt.Errorf("connection %d: %w", id, err))
 			}
-		})
+		}()
 	}
 }
 
@@ -94,6 +99,22 @@ func (p *Proxy) Close() {
 func (p *Proxy) track(c net.Conn) (id int, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	return p.add(c)
+}
+
+// admit tracks a client and counts its worker in one step, so that Close cannot
+// return between the two.
+func (p *Proxy) admit(c net.Conn) (id int, ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if id, ok = p.add(c); ok {
+		p.wg.Add(1)
+	}
+	return id, ok
+}
+
+// add needs the mutex.
+func (p *Proxy) add(c net.Conn) (id int, ok bool) {
 	if p.closed {
 		return 0, false
 	}
@@ -114,6 +135,7 @@ func (p *Proxy) untrack(c net.Conn) {
 
 func (p *Proxy) handle(client net.Conn, id int) error {
 	s := newSession(id, p.OnQuery, &p.busy) // before dialing, which takes time as well
+	s.queued = &p.Queued
 	defer s.close()
 	ctx, cancel := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancel()

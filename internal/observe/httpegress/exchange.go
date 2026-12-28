@@ -56,7 +56,8 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, to route) {
 	x.call.Header = x.req.header
 	x.call.Body, x.call.Truncated = x.req.body, len(x.req.body) > maxKept
 	if x.call.Truncated {
-		x.call.Body = x.call.Body[:maxKept]
+		// A slice would keep the whole body alive for as long as the call.
+		x.call.Body = bytes.Clone(x.call.Body[:maxKept])
 	}
 	switch {
 	case err != nil:

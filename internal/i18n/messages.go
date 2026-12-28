@@ -48,7 +48,7 @@ type RunText struct {
 
 	SameCommit, Starting, PressCtrlC, Stopping string
 	Waiting, Reusing, OpenLink, Incomplete     string
-	NoTestRequest, ReportFormat                string
+	NoTestRequest, ReportFormat, OverBudget    string
 
 	UploadNotFile, UploadTooLarge, AnswerTooLarge, CutOff string
 }
@@ -92,7 +92,7 @@ type RecordText struct {
 	Took                                 string
 	Skipped                              Plural
 	TryIt, NeedImport, OneName, BadName  string
-	ScenarioExists                       string
+	ScenarioExists, RequestNotRecorded   string
 }
 
 // TraceText covers trace and the statements of up.

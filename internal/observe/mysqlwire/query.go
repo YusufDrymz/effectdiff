@@ -24,6 +24,7 @@ type Query struct {
 	Message   string
 	Aborted   bool // the connection ended before the answer
 	Truncated bool // SQL or Params are incomplete, the message was too large
+	Dropped   bool // values were left out, too much was waiting for an answer
 	Start     time.Time
 	Duration  time.Duration
 }
@@ -36,6 +37,7 @@ type statement struct {
 	long      map[int][]byte
 	longSize  int
 	longCut   bool
+	dropped   bool
 	cursor    *Query // open, reported once all rows are fetched or it is closed
 }
 

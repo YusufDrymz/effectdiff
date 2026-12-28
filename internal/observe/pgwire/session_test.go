@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/observe/budget"
 )
 
 // msg builds a protocol message. Strings get their terminator, integers their
@@ -72,6 +74,7 @@ func play(t testing.TB, chunk int, steps []step) []Query {
 	var busy atomic.Int64
 	ses := newSession(1, func(q Query) { got = append(got, q) }, &busy)
 	ses.now = func() time.Time { return time.Time{} }
+	ses.queued = &budget.Queue{}
 	client := &framer{keep: keepClient, handle: ses.client}
 	server := &framer{keep: keepServer, handle: ses.server}
 	for _, st := range steps {
@@ -90,6 +93,9 @@ func play(t testing.TB, chunk int, steps []step) []Query {
 	ses.close()
 	if n := busy.Load(); n != 0 {
 		t.Errorf("still busy after the connection ended: %d", n)
+	}
+	if n := ses.queued.Used(); n != 0 {
+		t.Errorf("budget not given back: %d", n)
 	}
 	return got
 }

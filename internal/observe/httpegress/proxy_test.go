@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -143,3 +146,43 @@ func echo(w http.ResponseWriter, r *http.Request) {
 }
 
 func echoPath(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.URL.Path) }
+
+func TestUnreadableRequestIsNotRecorded(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "recordings")
+	s := open(t, dir)
+	u, _ := url.Parse(api)
+	var mu sync.Mutex
+	var warned []string
+	f := start(t, &Proxy{Targets: []Target{{Name: "api", Upstream: u, Mode: ModeRecorded}}, Store: s, Record: true,
+		Transport: upstream(t, echo), OnError: func(err error) {
+			mu.Lock()
+			defer mu.Unlock()
+			warned = append(warned, err.Error())
+		}})
+	// Not really Brotli, what matters is that it cannot be read.
+	const sent = `{"password":"PLANTED-brotli"}`
+	resp, body := send(t, f.client(t, true), "POST", api+"/login", sent, "Content-Encoding", "br")
+	if resp.StatusCode != 200 || body != sent {
+		t.Fatalf("the call did not reach the service: %d %q", resp.StatusCode, body)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "api.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("recorded: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(warned) != 1 || !strings.Contains(warned[0], "br") || strings.Contains(warned[0], "PLANTED") {
+		t.Errorf("warnings %q", warned)
+	}
+}
+
+func TestLargeBodyDoesNotStayInMemory(t *testing.T) {
+	f := start(t, &Proxy{Transport: upstream(t, echo)})
+	send(t, f.client(t, true), "POST", api+"/a", strings.Repeat("\xff", 2*maxKept)) // not text, so nothing is searched for secrets
+	c := f.seen()[0]
+	if !c.Truncated || len(c.Body) != maxKept || cap(c.Body) >= maxKept*3/2 {
+		t.Errorf("truncated %v, len %d, cap %d", c.Truncated, len(c.Body), cap(c.Body))
+	}
+}

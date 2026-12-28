@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/observe/budget"
 )
 
 // Commands of the client.
@@ -38,6 +40,7 @@ type op struct {
 	stmt  *statement
 	query Query
 	begun bool // a result has been seen
+	size  int  // charged to the budget of the proxy
 }
 
 // session follows one connection. Clients may send several commands before the
@@ -48,7 +51,9 @@ type session struct {
 	now  func() time.Time
 	emit func(Query)
 	busy *atomic.Int64 // counts the connections of the proxy with open work
-	mine bool          // whether this one is counted
+	// queued is the budget of the proxy.
+	queued *budget.Queue
+	mine   bool // whether this one is counted
 
 	serverCaps uint32
 	caps       uint32 // what both sides agreed on
@@ -87,7 +92,8 @@ func (s *session) count() {
 func (s *session) stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.blind, s.queue, s.statements = true, nil, nil
+	s.release()
+	s.blind, s.statements = true, nil
 	s.count()
 }
 
@@ -132,7 +138,8 @@ func (s *session) hello(body []byte) error {
 }
 
 func (s *session) lose(why string) error {
-	s.blind, s.queue, s.statements = true, nil, nil
+	s.release()
+	s.blind, s.statements = true, nil
 	return errors.New(why)
 }
 
@@ -180,6 +187,7 @@ func (s *session) command(body []byte, truncated bool) error {
 			o.stmt.long, o.stmt.longSize, o.stmt.longCut = nil, 0, false
 		}
 	}
+	s.charge(o)
 	s.queue = append(s.queue, o)
 	return nil
 }
@@ -195,6 +203,7 @@ func (s *session) execute(o *op, r *reader, truncated bool) error {
 	s.closeCursor(stmt)
 	o.stmt = stmt
 	o.query.SQL, o.query.Truncated = stmt.sql, stmt.truncated || truncated || stmt.longCut
+	o.query.Dropped = stmt.dropped
 	attributes := s.caps&capQueryAttributes != 0
 	if stmt.params > 0 || attributes && flags&cursorParamCount != 0 {
 		count := stmt.params
@@ -289,5 +298,6 @@ func (s *session) close() {
 	for _, stmt := range s.statements {
 		s.closeCursor(stmt)
 	}
-	s.queue, s.statements, s.blind = nil, nil, true
+	s.release()
+	s.statements, s.blind = nil, true
 }

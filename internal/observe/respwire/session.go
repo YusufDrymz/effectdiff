@@ -6,6 +6,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/observe/budget"
 )
 
 var errUnmatched = errors.New("respwire: a reply that no command asked for")
@@ -18,6 +20,7 @@ type pending struct {
 	failed   bool // refused while a transaction was being queued
 	need     int  // confirmations of a (un)subscribe
 	got      int
+	size     int // charged to the budget of the proxy
 }
 
 // session follows one connection. Clients may send many commands before the
@@ -28,8 +31,10 @@ type session struct {
 	now  func() time.Time
 	emit func(Command)
 	busy *atomic.Int64 // counts the connections of the proxy with open work
-	mine bool          // whether this one is counted
-	dead bool          // no longer observed
+	// queued is the budget of the proxy.
+	queued *budget.Queue
+	mine   bool // whether this one is counted
+	dead   bool // no longer observed
 
 	queue    []*pending
 	db       int
@@ -68,6 +73,7 @@ func (s *session) lose() (first bool) {
 	defer s.mu.Unlock()
 	defer s.count()
 	first = !s.dead
+	s.release()
 	s.dead, s.queue, s.held = true, nil, nil
 	return first
 }
@@ -104,6 +110,7 @@ func (s *session) client(v value) error {
 	case s.skip:
 		s.skip, p.noReply = false, true
 	}
+	s.charge(p)
 	s.queue = append(s.queue, p)
 	s.flush()
 	return nil
@@ -123,6 +130,7 @@ func (s *session) flush() {
 
 func (s *session) pop() *pending {
 	p := s.queue[0]
+	s.queue[0] = nil // the array behind the slice must not keep it
 	s.queue = s.queue[1:]
 	return p
 }
@@ -249,6 +257,8 @@ func (s *session) discard() {
 }
 
 func (s *session) report(p *pending) {
+	s.queued.Give(p.size)
+	p.size = 0
 	p.cmd.DB = s.db
 	if s.inTx {
 		p.cmd.Tx = s.tx

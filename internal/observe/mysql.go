@@ -41,7 +41,7 @@ func (m *MySQL) Convert(q mysqlwire.Query) (out []pgwire.Query) {
 
 	p := pgwire.Query{
 		Conn: q.Conn, Tx: q.Tx, SQL: q.SQL, Rows: q.Rows, Code: q.Code, Message: q.Message,
-		Aborted: q.Aborted, Truncated: q.Truncated, Start: q.Start, Duration: q.Duration,
+		Aborted: q.Aborted, Truncated: q.Truncated, Dropped: q.Dropped, Start: q.Start, Duration: q.Duration,
 	}
 	for _, v := range q.Params {
 		p.Params = append(p.Params, pgwire.Param{Null: v.Null, Value: []byte(v.Text)})

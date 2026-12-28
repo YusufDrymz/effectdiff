@@ -27,6 +27,7 @@ type Query struct {
 	Continued bool // fetched more rows of the previous execution
 	Aborted   bool // the connection ended before the answer
 	Truncated bool // SQL or Params are incomplete, the message was too large
+	Dropped   bool // values were left out, too much was waiting for an answer
 	Start     time.Time
 	Duration  time.Duration
 }
@@ -36,6 +37,7 @@ type statement struct {
 	oids      []uint32
 	columns   []uint32 // types of the result
 	truncated bool
+	dropped   bool
 }
 
 type portal struct {
@@ -44,6 +46,7 @@ type portal struct {
 	formats   []int16 // of the result
 	truncated bool
 	fetched   bool
+	dropped   bool
 	seq       int
 }
 

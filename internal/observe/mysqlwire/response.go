@@ -77,8 +77,6 @@ func (s *session) server(body []byte, size int) error {
 	return nil
 }
 
-func (s *session) pop() { s.queue = s.queue[1:] }
-
 // result handles the answer to a statement: any number of results, each either
 // an OK packet or columns and rows.
 func (s *session) result(o *op, body []byte, size int, end bool) error {

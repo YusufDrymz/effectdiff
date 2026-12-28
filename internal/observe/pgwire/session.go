@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/observe/budget"
 )
 
 type opKind int
@@ -31,6 +33,7 @@ type op struct {
 	portal *portal
 	undo   func()
 	query  Query
+	size   int // charged to the budget of the proxy
 }
 
 // session follows one connection. Clients may send many messages before the
@@ -41,8 +44,10 @@ type session struct {
 	now  func() time.Time
 	emit func(Query)
 	busy *atomic.Int64 // counts the connections of the proxy with open work
-	mine bool          // whether this one is counted
-	open bool          // the server accepted the client
+	// queued is the budget of the proxy.
+	queued *budget.Queue
+	mine   bool // whether this one is counted
+	open   bool // the server accepted the client
 
 	statements map[string]*statement
 	portals    map[string]*portal
@@ -80,6 +85,7 @@ func (s *session) push(o *op) *op {
 	s.seq++
 	o.seq = s.seq
 	o.query.Conn, o.query.Start = s.conn, s.now()
+	s.charge(o)
 	s.queue = append(s.queue, o)
 	return o
 }
@@ -215,7 +221,7 @@ func (s *session) server(typ byte, body []byte, _ bool) {
 	case 's':
 		if front.kind == opExecute {
 			s.finish(front)
-			s.queue = s.queue[1:]
+			s.remove(0, 1)
 		}
 	case 'E':
 		s.fail(front, &r)
@@ -224,15 +230,9 @@ func (s *session) server(typ byte, body []byte, _ bool) {
 
 var returning = regexp.MustCompile(`(?i)\breturning\b`)
 
-func (s *session) popIf(kind opKind) {
-	if s.queue[0].kind == kind {
-		s.queue = s.queue[1:]
-	}
-}
-
 func (s *session) skipCopyEnd() {
 	for len(s.queue) > 0 && s.queue[0].kind == opCopyEnd {
-		s.queue = s.queue[1:]
+		s.remove(0, 1)
 	}
 }
 
@@ -244,7 +244,7 @@ func (s *session) startCopyIn() {
 		case opCopyEnd:
 			return // the client has already sent all data
 		case opSync:
-			s.queue = slices.Delete(s.queue, i, i+1)
+			s.remove(i, i+1)
 			i--
 		}
 	}
@@ -260,7 +260,7 @@ func (s *session) complete(o *op, tag string) {
 		o.query.Tags = []string{tag}
 		s.follow(o, tag)
 		s.finish(o)
-		s.queue = s.queue[1:]
+		s.remove(0, 1)
 	}
 }
 
@@ -323,7 +323,7 @@ func (s *session) fail(o *op, r *reader) {
 		// COMMIT that was refused, for example by a deferred constraint.
 		if fatal && o.kind == opSimple {
 			s.finish(o)
-			s.queue = s.queue[1:]
+			s.remove(0, 1)
 		}
 	default:
 		s.finish(o)
@@ -343,7 +343,8 @@ func (s *session) ready(status byte) {
 		// the server ignores during COPY, when the COPY had already failed.
 		if s.failed {
 			s.skip(s.queue)
-			s.queue, s.failed = nil, false
+			s.remove(0, len(s.queue))
+			s.failed = false
 		}
 		return
 	}
@@ -352,7 +353,7 @@ func (s *session) ready(status byte) {
 		s.finish(last)
 	}
 	s.skip(s.queue[:end])
-	s.queue = s.queue[end+1:]
+	s.remove(0, end+1)
 	s.failed, s.copyIn = false, false
 
 	if status == 'I' {
@@ -367,23 +368,16 @@ func (s *session) ready(status byte) {
 	}
 }
 
-// skip takes back messages the server ignored after an error.
-func (s *session) skip(ops []*op) {
-	for _, o := range slices.Backward(ops) {
-		if o.undo != nil {
-			o.undo()
-		}
-	}
-}
-
 func (s *session) finish(o *op) {
 	q := o.query
 	q.Duration = s.now().Sub(q.Start)
 	if o.stmt != nil {
 		q.SQL, q.Truncated = o.stmt.sql, o.stmt.truncated
+		q.Dropped = q.Dropped || o.stmt.dropped
 	}
 	if p := o.portal; p != nil {
 		q.Params, q.Truncated = p.params, q.Truncated || p.truncated
+		q.Dropped = q.Dropped || p.dropped
 		// The types may have arrived after the Bind was sent.
 		for i := range q.Params {
 			if q.Params[i].OID == 0 && i < len(p.stmt.oids) {
@@ -412,5 +406,6 @@ func (s *session) close() {
 			s.finish(o)
 		}
 	}
-	s.queue, s.inTx, s.open = nil, false, true
+	s.remove(0, len(s.queue))
+	s.inTx, s.open = false, true
 }

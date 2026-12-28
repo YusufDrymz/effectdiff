@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/YusufDrymz/effectdiff/internal/observe/budget"
 )
 
 // packet builds the packets of one message. Strings are taken as they are, bytes
@@ -87,6 +89,7 @@ func play(caps uint32, chunk int, steps []step) *run {
 	ses := newSession(1, func(q Query) { r.got = append(r.got, q) }, &r.busy)
 	ses.now = func() time.Time { return time.Time{} }
 	ses.serverCaps = caps | capProtocol41
+	ses.queued = &budget.Queue{}
 	client := &framer{limit: maxKept, handle: ses.client}
 	server := &framer{limit: maxServerKept, handle: ses.server}
 	login := []step{c(packet(int32(caps|capProtocol41), int32(0), 33)), s(okay(0, 0, 2))}

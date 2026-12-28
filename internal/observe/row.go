@@ -33,6 +33,6 @@ func (c *Collector) AddRows(source string, changes []RowChange) {
 	// request did something after its response.
 	late := slices.ContainsFunc(c.events, func(e Event) bool { return e.Step == step && e.Late && e.Query != nil })
 	for _, r := range changes {
-		c.events = append(c.events, Event{Step: step, Source: source, Row: &r, Late: late})
+		c.keep(Event{Step: step, Source: source, Row: &r, Late: late})
 	}
 }

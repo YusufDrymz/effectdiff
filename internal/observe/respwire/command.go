@@ -26,6 +26,7 @@ type Command struct {
 	Discarded bool // part of a transaction, and it did not happen
 	Truncated bool // Args or Keys are incomplete
 	Aborted   bool // the connection ended before the answer
+	Dropped   bool // values were left out, too much was waiting for an answer
 	Start     time.Time
 	Duration  time.Duration
 }

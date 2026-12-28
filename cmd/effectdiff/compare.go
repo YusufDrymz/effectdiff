@@ -123,7 +123,7 @@ func (o runOptions) compare(ctx context.Context, cache *baseCache, stderr io.Wri
 			return err
 		}
 		opts := source.Options{Dir: filepath.Dir(o.file), Base: o.base, Head: o.head, WorkDir: workDir}
-		if r, err = c.run(ctx, opts); err == nil && c.cache != nil {
+		if r, err = c.run(ctx, opts); err == nil && c.cache != nil && !c.overBudget {
 			c.cache.keep(c.fresh)
 		}
 		return err
@@ -187,6 +187,7 @@ type comparison struct {
 	cache      *baseCache
 	configFile string
 	fresh      map[string]compare.Run
+	overBudget bool // a collector had to drop values
 }
 
 func (c *comparison) close() {
@@ -213,7 +214,14 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	// base on the same data would not show which of it is random.
 	first := c.version("base", base, nil)
 	h := c.version("head", head, nil)
-	runs, err := c.execute(ctx, first, c.version("base-2", base, first), h)
+	versions := []*version{first, c.version("base-2", base, first), h}
+	// Requests are sent one by one. When there are many, the runs that confirm a
+	// difference start right away instead of making everybody wait again.
+	early := c.tests == nil && c.requests() > manyRequests
+	if early {
+		versions = append(versions, c.version("base-3", base, first), c.version("head-2", head, h))
+	}
+	runs, err := c.execute(ctx, versions...)
 	if err != nil {
 		return nil, err
 	}
@@ -234,26 +242,34 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		r.Warnings = append(r.Warnings, compare.Unreliable(runs[0], runs[1])...)
 	}
 	bases, heads := []compare.Run{runs[0], runs[1]}, []compare.Run{runs[2]}
-	sure, _ := c.decide(r, bases, heads)
+	if early {
+		bases, heads = append(bases, runs[3]), append(heads, runs[4])
+	}
+	sure, unstable := c.decide(r, bases, heads)
 	if c.tests != nil {
 		if err := c.judgeTests(r, bases, heads); err != nil {
 			return nil, err
 		}
 	}
 	if len(sure) == 0 && len(r.Findings) == 0 {
+		r.Unstable = append(r.Unstable, unstable...)
 		c.lineUp(r, bases, heads)
 		return r, nil
 	}
 	r.Findings = []finding.Finding{} // judged again with more runs
-	_, _ = fmt.Fprintln(c.stderr, i18n.T().Run.Confirming)
-	// Two runs of base can agree by chance, so it runs once more as well.
-	more, err := c.execute(ctx, c.version("head-2", head, h), c.version("base-3", base, first))
-	if err != nil {
-		return nil, err
+	if !early {
+		_, _ = fmt.Fprintln(c.stderr, i18n.T().Run.Confirming)
+		// Two runs of base can agree by chance, so it runs once more as well.
+		more, err := c.execute(ctx, c.version("head-2", head, h), c.version("base-3", base, first))
+		if err != nil {
+			return nil, err
+		}
+		heads, bases = append(heads, more[0]), append(bases, more[1])
+		sure, unstable = c.decide(r, bases, heads)
 	}
-	heads, bases = append(heads, more[0]), append(bases, more[1])
-	sure, unstable := c.decide(r, bases, heads)
-	if slices.ContainsFunc(append(slices.Clone(sure), unstable...), func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
+	// More runs can only take findings away, so those that are unstable already do
+	// not need any.
+	if slices.ContainsFunc(sure, func(f finding.Finding) bool { return f.Doubtful && f.Severity != finding.Info }) {
 		_, _ = fmt.Fprintln(c.stderr, i18n.T().Run.Chance)
 		more, err := c.execute(ctx, c.version("head-3", head, h), c.version("head-4", head, h), c.version("base-4", base, first), c.version("base-5", base, first))
 		if err != nil {
@@ -272,6 +288,17 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 	return r, nil
 }
 
+// manyRequests take long enough that waiting for them twice is worse than the
+// load of two more versions.
+const manyRequests = 100
+
+func (c *comparison) requests() (n int) {
+	for _, s := range c.scenarios {
+		n += len(s.Steps)
+	}
+	return n
+}
+
 // lineUp records what both versions did for every request.
 func (c *comparison) lineUp(r *report, bases, heads []compare.Run) {
 	if c.tests != nil {
@@ -281,6 +308,10 @@ func (c *comparison) lineUp(r *report, bases, heads []compare.Run) {
 	}
 	r.Steps = compare.Steps(bases, heads, r.Findings)
 	r.Warnings = append(r.Warnings, compare.Incomplete(bases, heads)...)
+	if c.overBudget {
+		r.Incomplete = true
+		r.Warnings = append(r.Warnings, i18n.T().Run.OverBudget)
+	}
 }
 
 func (c *comparison) decide(r *report, bases, heads []compare.Run) (sure, unstable []finding.Finding) {
@@ -345,6 +376,7 @@ func (c *comparison) drive(ctx context.Context, versions ...*version) ([]compare
 		err = errors.Join(err, <-errs)
 	}
 	for i := range runs {
+		c.overBudget = c.overBudget || collectors[i].Incomplete()
 		c.failures[runs[i].Started] = failures[i]
 	}
 	return runs, err

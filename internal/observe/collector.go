@@ -33,12 +33,17 @@ type Collector struct {
 	// Settled runs whenever Settle is done, before the next step can begin. What
 	// has to be fetched, like the changed rows, belongs here.
 	Settled func(ctx context.Context)
+	// MaxKept bounds the bytes of the values that are kept, budget.Default if
+	// zero.
+	MaxKept int64
 
-	mu     sync.Mutex
-	steps  []window
-	owners map[transaction]int
-	events []Event
-	last   time.Time
+	mu         sync.Mutex
+	steps      []window
+	owners     map[transaction]int
+	events     []Event
+	last       time.Time
+	kept       int64
+	incomplete bool
 }
 
 type window struct{ start, response, end time.Time }
@@ -98,7 +103,7 @@ func (c *Collector) add(e Event) {
 		response := c.steps[e.Step].response
 		e.Late = !response.IsZero() && e.Start().After(response)
 	}
-	c.events = append(c.events, e)
+	c.keep(e)
 }
 
 func (c *Collector) stepAt(t time.Time) int {

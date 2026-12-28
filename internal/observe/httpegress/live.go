@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // maxRecord is the largest answer that is recorded.
@@ -139,6 +141,13 @@ func (x *exchange) broken(err error) {
 
 func (x *exchange) record(status int, header http.Header, body []byte) {
 	if !x.recording() {
+		return
+	}
+	// Secrets cannot be hidden in what cannot be read, and recordings are made to
+	// be committed.
+	if x.req.unreadable {
+		x.p.report(errors.New(i18n.F(i18n.T().Record.RequestNotRecorded,
+			"method", x.r.Method, "url", x.call.URL, "encoding", x.r.Header.Get("Content-Encoding"))))
 		return
 	}
 	plain, ok := decoded(header, body)

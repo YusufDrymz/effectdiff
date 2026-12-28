@@ -14,7 +14,9 @@ type request struct {
 	header              http.Header // as reported
 	stored              http.Header
 	body                []byte // without gzip
-	hider               *hider
+	// unreadable is a body with an encoding that hides secrets from us.
+	unreadable bool
+	hider      *hider
 }
 
 func newRequest(method string, u *url.URL, header http.Header, body []byte) request {
@@ -23,6 +25,7 @@ func newRequest(method string, u *url.URL, header http.Header, body []byte) requ
 	r.header = h.header(header)
 	r.header.Del("Proxy-Connection")
 	plain, ok := decoded(header, body)
+	r.unreadable = !ok && len(body) > 0
 	r.stored = h.header(endToEnd(header))
 	r.stored.Del("Content-Length")
 	if ok {
