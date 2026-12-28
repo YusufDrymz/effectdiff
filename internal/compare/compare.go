@@ -22,6 +22,8 @@ type Run struct {
 	Results []driver.Result
 	Stray   []observe.Event // outside of any request
 	Rows    bool            // the changed rows are known, not only the statements
+	// Dependencies are the configured ones, such as "postgres.main".
+	Dependencies []string
 }
 
 // Decide compares all runs there are so far, at least two of base and one of
@@ -105,7 +107,7 @@ func diff(base, again, head Run) []finding.Finding {
 		if i >= len(h) {
 			break
 		}
-		chance := false // carries over, later requests build on earlier ones
+		random := false // carries over, later requests build on earlier ones
 		for j := range scenario.steps {
 			if j >= len(h[i].steps) {
 				break // head stopped here, the step before shows why
@@ -117,11 +119,14 @@ func diff(base, again, head Run) []finding.Finding {
 			if i < len(a) && j < len(a[i].steps) {
 				second = a[i].steps[j]
 			}
-			chance = compareStep(scenario.steps[j], second, h[i].steps[j], noiseIDs, ids, out) || chance
+			random = compareStep(scenario.steps[j], second, h[i].steps[j], noiseIDs, ids, out) || random
 			for k := range out.findings {
-				out.findings[k].Doubtful = chance
+				out.findings[k].Doubtful = random
 			}
 			all = append(all, out.findings...)
+		}
+		if i < len(a) && scenario.stopped == "" && a[i].stopped == "" {
+			all = append(all, stops(scenario, h[i], all, random)...)
 		}
 	}
 	finding.Sort(all)
@@ -145,12 +150,18 @@ type collector struct {
 	step     int
 	request  string
 	findings []finding.Finding
+	// inner collects for another collector, which still has to shorten and clean
+	// the values.
+	inner bool
 }
 
 func (c *collector) add(kind finding.Kind, subject, base, head string, volatile bool) {
 	f := finding.Finding{
 		Kind: kind, Severity: kind.Severity(), Scenario: c.scenario, Step: c.step, Request: c.request,
-		Subject: subject, Base: short(base), Head: short(head), Count: 1,
+		Subject: subject, Base: base, Head: head, Count: 1,
+	}
+	if !c.inner {
+		f.Base, f.Head = short(base), short(head)
 	}
 	for i := range c.findings {
 		if c.findings[i].Key() == f.Key() {
@@ -159,7 +170,11 @@ func (c *collector) add(kind finding.Kind, subject, base, head string, volatile 
 		}
 	}
 	f.Sign(volatile)
-	if sensitive.MatchString(subject) {
+	if !c.inner {
+		// After signing, so that accepted differences keep their fingerprint.
+		f.Base, f.Head = short(scrub(base)), short(scrub(head))
+	}
+	if sensitive.MatchString(subject) && !isOutcome(kind, subject) {
 		f.Base, f.Head = hide(f.Base), hide(f.Head)
 	}
 	c.findings = append(c.findings, f)

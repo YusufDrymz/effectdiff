@@ -100,6 +100,10 @@ Flags of every command:
 		Incomplete:         "But not everything was compared: a scenario does not run to its end in base either.",
 		NoTestRequest:      "the test command sent no request, it has to use the address in ${variable}",
 		ReportFormat:       "--format is markdown, junit or json",
+		UploadNotFile:      "{path}: only a regular file can be uploaded",
+		UploadTooLarge:     "{path} is larger than 100 MiB and was not uploaded",
+		AnswerTooLarge:     "not compared: {scenario}, request {step} ({request}), the answer is larger than 64 MiB",
+		CutOff:             "not compared to the end: {scenario}, request {step} ({request}): {what}",
 	},
 	Show: ShowText{
 		NothingFound:    "The last run found no difference",
@@ -233,6 +237,7 @@ Flags of every command:
 		CallNew:       "{subject} is called now",
 		CallCount:     "{subject} is called {head} times, was {base}",
 		CallValue:     "{subject}: {base} → {head}",
+		Stops:         "cannot go on with the scenario: {head}",
 		Times:         Plural{"({n} times)", "({n} times)"},
 	},
 	Hint: HintText{

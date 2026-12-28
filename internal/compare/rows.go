@@ -61,7 +61,7 @@ func generatedKeys(ids identities, p *pair) {
 		}
 		a, b := key(x), key(y)
 		fromService := slices.ContainsFunc(statements, func(s [2]*query) bool {
-			return s[0].table == x.Table && carries(s, a, b)
+			return s[0].table == m[0].table && carries(s, a, b)
 		})
 		if a != "" && b != "" && !fromService {
 			ids.add(a, b)

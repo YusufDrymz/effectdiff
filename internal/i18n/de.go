@@ -100,6 +100,10 @@ Flag aller Befehle:
 		Incomplete:         "Aber nicht alles wurde verglichen: Ein Szenario läuft auch mit base nicht bis zum Ende.",
 		NoTestRequest:      "der Testbefehl hat keinen Request gesendet, er muss die Adresse in ${variable} nutzen",
 		ReportFormat:       "--format ist markdown, junit oder json",
+		UploadNotFile:      "{path}: nur eine normale Datei kann hochgeladen werden",
+		UploadTooLarge:     "{path} ist größer als 100 MiB und wurde nicht hochgeladen",
+		AnswerTooLarge:     "nicht verglichen: {scenario}, Request {step} ({request}), die Antwort ist größer als 64 MiB",
+		CutOff:             "nicht bis zum Ende verglichen: {scenario}, Request {step} ({request}): {what}",
 	},
 	Show: ShowText{
 		NothingFound:    "Der letzte Lauf fand keinen Unterschied",
@@ -233,6 +237,7 @@ Flag aller Befehle:
 		CallNew:       "{subject} wird jetzt aufgerufen",
 		CallCount:     "{subject} wird {head}-mal aufgerufen, vorher {base}-mal",
 		CallValue:     "{subject}: {base} → {head}",
+		Stops:         "das Szenario kann nicht fortgesetzt werden: {head}",
 		Times:         Plural{"({n}-mal)", "({n}-mal)"},
 	},
 	Hint: HintText{

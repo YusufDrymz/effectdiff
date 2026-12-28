@@ -69,6 +69,7 @@ export const es: Messages = {
     status: 'Cambió el código de estado',
     succeeds: 'Una petición que se rechazaba ahora funciona',
     no_answer: 'Ya no hay respuesta',
+    stops: 'El escenario no puede continuar',
     field_missing: '{subject} desapareció',
     field_null: '{subject} ahora es null',
     field_type: '{subject} tiene otro tipo',

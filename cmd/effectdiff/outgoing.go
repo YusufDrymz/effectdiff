@@ -122,7 +122,7 @@ func (v *version) answerCalls(ctx context.Context) (map[string]string, error) {
 			}
 			v.onCall(name, observe.Call{
 				Start: c.Start, End: c.Start.Add(c.Duration), Method: c.Method, URL: c.URL, Header: c.Header,
-				Body: c.Body, Status: c.Status, Err: c.Err, Unrecorded: c.Unrecorded,
+				Body: c.Body, Status: c.Status, Err: c.Err, Unrecorded: c.Unrecorded, Truncated: c.Truncated,
 			})
 		},
 	}

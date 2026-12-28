@@ -100,6 +100,10 @@ Flag de todos os comandos:
 		Incomplete:         "Mas nem tudo foi comparado: um cenário também não chega ao fim com base.",
 		NoTestRequest:      "o comando de teste não enviou requisições, ele precisa usar o endereço em ${variable}",
 		ReportFormat:       "--format é markdown, junit ou json",
+		UploadNotFile:      "{path}: somente um arquivo comum pode ser enviado",
+		UploadTooLarge:     "{path} tem mais de 100 MiB e não foi enviado",
+		AnswerTooLarge:     "não comparado: {scenario}, requisição {step} ({request}), a resposta tem mais de 64 MiB",
+		CutOff:             "não comparado até o fim: {scenario}, requisição {step} ({request}): {what}",
 	},
 	Show: ShowText{
 		NothingFound:    "A última execução não encontrou diferenças",
@@ -233,6 +237,7 @@ Flag de todos os comandos:
 		CallNew:       "{subject} agora é chamado",
 		CallCount:     "{subject}: chamadas {head}, antes {base}",
 		CallValue:     "{subject}: {base} → {head}",
+		Stops:         "não é possível continuar o cenário: {head}",
 		Times:         Plural{"({n} vez)", "({n} vezes)"},
 	},
 	Hint: HintText{

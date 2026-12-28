@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -279,6 +280,7 @@ func (c *comparison) lineUp(r *report, bases, heads []compare.Run) {
 		bases, heads = runs[:len(bases)], runs[len(bases):]
 	}
 	r.Steps = compare.Steps(bases, heads, r.Findings)
+	r.Warnings = append(r.Warnings, compare.Incomplete(bases, heads)...)
 }
 
 func (c *comparison) decide(r *report, bases, heads []compare.Run) (sure, unstable []finding.Finding) {
@@ -333,7 +335,7 @@ func (c *comparison) drive(ctx context.Context, versions ...*version) ([]compare
 				d := driver.Driver{URL: v.inst.URL, Collector: collectors[i], Quiet: c.cfg.Settle.Quiet, Limit: c.cfg.Settle.Limit}
 				results, err = d.Run(ctx, c.scenarios)
 			}
-			runs[i] = compare.Run{Started: v.seeded, Results: results, Stray: collectors[i].Events(observe.NoStep), Rows: v.knowsRows()}
+			runs[i] = compare.Run{Started: v.seeded, Results: results, Stray: collectors[i].Events(observe.NoStep), Rows: v.knowsRows(), Dependencies: slices.Collect(maps.Keys(c.cfg.Dependencies))}
 			failures[i] = failure
 			errs <- err
 		}()

@@ -49,6 +49,8 @@ type RunText struct {
 	SameCommit, Starting, PressCtrlC, Stopping string
 	Waiting, Reusing, OpenLink, Incomplete     string
 	NoTestRequest, ReportFormat                string
+
+	UploadNotFile, UploadTooLarge, AnswerTooLarge, CutOff string
 }
 
 // ShowText covers show and accept.
@@ -105,7 +107,7 @@ type FindingText struct {
 	Status, Succeeds, NoAnswer, FieldMissing, FieldNull, FieldType, FieldNew, Value string
 	ListLength, ListOrder, Body, HeaderMissing, HeaderNew, Header, Identity         string
 	WriteLost, WriteNew, WriteChanged, WriteValue, WriteRows, Repeated, QueryError  string
-	Tests, Queries, CallLost, CallNew, CallCount, CallValue                         string
+	Tests, Queries, CallLost, CallNew, CallCount, CallValue, Stops                  string
 	Times                                                                           Plural
 }
 

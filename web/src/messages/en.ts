@@ -72,6 +72,7 @@ export const en = {
     status: 'Status code changed',
     succeeds: 'A request that was refused works now',
     no_answer: 'There is no answer any more',
+    stops: 'The scenario cannot go on',
     field_missing: '{subject} is gone',
     field_null: '{subject} is null now',
     field_type: '{subject} has a different type',

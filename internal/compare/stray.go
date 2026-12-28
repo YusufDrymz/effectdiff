@@ -14,7 +14,7 @@ import (
 // that did not run at all is not made up.
 func settleStrays(runs ...Run) []Run {
 	shapes := map[statement]string{}
-	shapeOf := func(e observe.Event) string {
+	textOf := func(e observe.Event) string {
 		if e.Call != nil {
 			return callShape(e.Source, e.Call).text
 		}
@@ -32,6 +32,8 @@ func settleStrays(runs ...Run) []Run {
 		}
 		return text
 	}
+	// The same statement to another database is another piece of work.
+	shapeOf := func(e observe.Event) string { return e.Source + " " + textOf(e) }
 	count := func(events []observe.Event, shape string) (n int) {
 		for _, e := range events {
 			if shapeOf(e) == shape {
@@ -47,7 +49,7 @@ func settleStrays(runs ...Run) []Run {
 	steps := make([][]*driver.Step, len(runs))
 	shortest := -1
 	for i, r := range runs {
-		out[i] = Run{Started: r.Started, Stray: slices.Clone(r.Stray), Rows: r.Rows}
+		out[i] = Run{Started: r.Started, Stray: slices.Clone(r.Stray), Rows: r.Rows, Dependencies: r.Dependencies}
 		for _, result := range r.Results {
 			result.Steps = slices.Clone(result.Steps)
 			for j := range result.Steps {

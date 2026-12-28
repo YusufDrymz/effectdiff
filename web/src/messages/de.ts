@@ -69,6 +69,7 @@ export const de: Messages = {
     status: 'Statuscode geändert',
     succeeds: 'Ein abgelehnter Request funktioniert jetzt',
     no_answer: 'Es kommt keine Antwort mehr',
+    stops: 'Das Szenario kann nicht fortgesetzt werden',
     field_missing: '{subject} fehlt jetzt',
     field_null: '{subject} ist jetzt null',
     field_type: '{subject} hat einen anderen Typ',

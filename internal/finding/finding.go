@@ -30,6 +30,7 @@ const (
 	Status        Kind = "status"         // another status code
 	Succeeds      Kind = "succeeds"       // a request that was refused works now
 	NoAnswer      Kind = "no_answer"      // the request got no response any more
+	Stops         Kind = "stops"          // the scenario cannot go on
 	FieldMissing  Kind = "field_missing"  // a field of the response is gone
 	FieldNull     Kind = "field_null"     // a field is null now
 	FieldType     Kind = "field_type"     // a field has another JSON type
@@ -58,7 +59,7 @@ const (
 )
 
 var severities = map[Kind]Severity{
-	Status: Breaking, NoAnswer: Breaking, FieldMissing: Breaking, FieldNull: Breaking, FieldType: Breaking,
+	Status: Breaking, NoAnswer: Breaking, Stops: Breaking, FieldMissing: Breaking, FieldNull: Breaking, FieldType: Breaking,
 	Identity: Breaking, WriteLost: Breaking, Tests: Breaking,
 	FieldNew: Info, ListOrder: Info, HeaderNew: Info, Queries: Info,
 }
@@ -124,7 +125,7 @@ func (f Finding) Text() string { return f.TextIn(i18n.For(i18n.EN)) }
 func (f Finding) TextIn(m *i18n.Messages) string {
 	t := m.Finding
 	text := i18n.F(map[Kind]string{
-		Status: t.Status, Succeeds: t.Succeeds, NoAnswer: t.NoAnswer, FieldMissing: t.FieldMissing, FieldNull: t.FieldNull,
+		Status: t.Status, Succeeds: t.Succeeds, NoAnswer: t.NoAnswer, Stops: t.Stops, FieldMissing: t.FieldMissing, FieldNull: t.FieldNull,
 		FieldType: t.FieldType, FieldNew: t.FieldNew, Value: t.Value, ListLength: t.ListLength, ListOrder: t.ListOrder,
 		Body: t.Body, HeaderMissing: t.HeaderMissing, HeaderNew: t.HeaderNew, Header: t.Header, Identity: t.Identity,
 		WriteLost: t.WriteLost, WriteNew: t.WriteNew, WriteChanged: t.WriteChanged, WriteValue: t.WriteValue,

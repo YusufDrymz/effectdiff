@@ -69,6 +69,7 @@ export const ptBR: Messages = {
     status: 'O status code mudou',
     succeeds: 'Uma requisição antes recusada agora funciona',
     no_answer: 'Não há mais resposta',
+    stops: 'O cenário não consegue continuar',
     field_missing: '{subject} sumiu',
     field_null: '{subject} agora é null',
     field_type: '{subject} tem outro tipo',

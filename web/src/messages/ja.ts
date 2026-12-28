@@ -66,6 +66,7 @@ export const ja: Messages = {
     status: 'ステータスコードが変わりました',
     succeeds: '拒否されていたリクエストが成功するようになりました',
     no_answer: '応答が返らなくなりました',
+    stops: 'シナリオを続行できません',
     field_missing: '{subject} がなくなりました',
     field_null: '{subject} が null になりました',
     field_type: '{subject} の型が変わりました',

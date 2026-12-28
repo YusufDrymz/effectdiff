@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/scenario"
 )
 
@@ -115,19 +117,46 @@ func encodeMultipart(dir string, step *scenario.Step, vars scenario.Vars) ([]byt
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(dir, path)
 		}
-		f, err := os.Open(path)
-		if err != nil {
+		if err := addFile(w, name, path); err != nil {
 			return nil, "", err
-		}
-		part, err := w.CreateFormFile(name, filepath.Base(path))
-		if err == nil {
-			_, err = io.Copy(part, f)
-		}
-		_ = f.Close()
-		if err != nil {
-			return nil, "", fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	err := w.Close()
 	return out.Bytes(), w.FormDataContentType(), err
+}
+
+// An upload is built in memory before the request goes out.
+const maxUpload = 100 << 20
+
+func addFile(w *multipart.Writer, field, path string) error {
+	// Checked before opening: a pipe with no writer would block for good.
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New(i18n.F(i18n.T().Run.UploadNotFile, "path", path))
+	}
+	tooLarge := errors.New(i18n.F(i18n.T().Run.UploadTooLarge, "path", path))
+	if info.Size() > maxUpload {
+		return tooLarge
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	part, err := w.CreateFormFile(field, filepath.Base(path))
+	if err != nil {
+		return err
+	}
+	// The file may have grown since.
+	n, err := io.Copy(part, io.LimitReader(f, maxUpload+1))
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if n > maxUpload {
+		return tooLarge
+	}
+	return nil
 }

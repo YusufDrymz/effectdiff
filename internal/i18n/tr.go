@@ -101,6 +101,10 @@ Her komutta geçen flag:
 		Incomplete:         "Ama her şey karşılaştırılamadı: bir senaryo base ile de sonuna kadar çalışmıyor.",
 		NoTestRequest:      "test komutu hiç istek göndermedi, ${variable} içindeki adresi kullanmalı",
 		ReportFormat:       "--format için markdown, junit veya json verin",
+		UploadNotFile:      "{path}: yalnızca normal bir dosya yüklenebilir",
+		UploadTooLarge:     "{path} 100 MiB'den büyük, yüklenmedi",
+		AnswerTooLarge:     "karşılaştırılmadı: {scenario}, istek {step} ({request}), yanıt 64 MiB'den büyük",
+		CutOff:             "sonuna kadar karşılaştırılmadı: {scenario}, istek {step} ({request}): {what}",
 	},
 	Show: ShowText{
 		NothingFound:    "Son çalıştırmada fark bulunmadı",
@@ -234,6 +238,7 @@ Her komutta geçen flag:
 		CallNew:       "{subject} artık çağrılıyor",
 		CallCount:     "{subject}: çağrı sayısı {head}, önceden {base}",
 		CallValue:     "{subject}: {base} → {head}",
+		Stops:         "senaryoya devam edilemiyor: {head}",
 		Times:         Plural{"({n} kez)", "({n} kez)"},
 	},
 	Hint: HintText{

@@ -14,6 +14,8 @@ type Call struct {
 	Body       []byte
 	Status     int
 	Err        string // there was no complete answer
+	// Truncated means that Body holds only the beginning of what was sent.
+	Truncated bool
 	// Unrecorded calls were not answered by the real service, nor from a recording.
 	Unrecorded bool
 }

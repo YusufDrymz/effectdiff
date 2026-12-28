@@ -40,7 +40,8 @@ export function phrase(f: Finding, several = false): Phrase {
   let subject = f.subject
   if (inCall(f)) {
     if (several) subject = name(f.subject) ?? subject
-    else if (f.kind === 'call_value') template = placed[f.kind] ?? template
+    // The status of a call is what came back, not what was sent.
+    else if (f.kind === 'call_value' && !f.subject?.endsWith(' status')) template = placed[f.kind] ?? template
   } else if (inResponse.includes(f.kind) || inDatabase.includes(f.kind)) {
     subject = (several && name(f.subject)) || f.subject
     if (f.subject === '$') subject = m.whole
@@ -71,6 +72,6 @@ export function phrase(f: Finding, several = false): Phrase {
   return out
 }
 
-const responseKinds = [...inResponse, 'status', 'succeeds', 'no_answer', 'body', 'header_missing', 'header_new', 'header']
+const responseKinds = [...inResponse, 'status', 'succeeds', 'no_answer', 'stops', 'body', 'header_missing', 'header_new', 'header']
 
 export const isResponse = (f: Finding) => responseKinds.includes(f.kind)

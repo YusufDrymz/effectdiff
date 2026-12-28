@@ -100,6 +100,10 @@ var zhCN = Messages{
 		Incomplete:         "但并非全部都已比较：有场景在 base 上也未能运行到底。",
 		NoTestRequest:      "测试命令没有发送任何请求，它必须使用 ${variable} 中的地址",
 		ReportFormat:       "--format 只能是 markdown、junit 或 json",
+		UploadNotFile:      "{path}：只能上传普通文件",
+		UploadTooLarge:     "{path} 超过 100 MiB，未上传",
+		AnswerTooLarge:     "未比较：{scenario}，请求 {step}（{request}），响应超过 64 MiB",
+		CutOff:             "未比较完整：{scenario}，请求 {step}（{request}）：{what}",
 	},
 	Show: ShowText{
 		NothingFound:    "上次运行没有发现差异",
@@ -233,6 +237,7 @@ var zhCN = Messages{
 		CallNew:       "现在会调用 {subject}",
 		CallCount:     "{subject} 调用 {head} 次，原为 {base}",
 		CallValue:     "{subject}：{base} → {head}",
+		Stops:         "场景无法继续执行：{head}",
 		Times:         Plural{"（{n} 次）", "（{n} 次）"},
 	},
 	Hint: HintText{

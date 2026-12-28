@@ -66,6 +66,7 @@ export const zhCN: Messages = {
     status: '状态码变了',
     succeeds: '原先被拒绝的请求现在成功了',
     no_answer: '不再有任何响应',
+    stops: '场景无法继续执行',
     field_missing: '{subject} 不见了',
     field_null: '{subject} 现在是 null',
     field_type: '{subject} 类型变了',

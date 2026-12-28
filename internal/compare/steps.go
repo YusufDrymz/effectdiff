@@ -290,6 +290,9 @@ func arrange(p *pair) []*row {
 // differing names what is not the same in two executions of a statement.
 func differing(p *pair, m [2]*query) (out []string) {
 	b, h := m[0], m[1]
+	if b.call != nil && h.call != nil && outcomeDiffers(b.call, h.call) {
+		return []string{""}
+	}
 	if b.class != write {
 		if !slices.EqualFunc(b.values, h.values, p.sameValue) {
 			out = append(out, "")

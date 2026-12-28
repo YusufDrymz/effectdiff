@@ -100,6 +100,10 @@ var ja = Messages{
 		Incomplete:         "ただし、すべては比較できていません。base でも最後まで動かないシナリオがあります。",
 		NoTestRequest:      "テストコマンドがリクエストを送りませんでした。${variable} のアドレスを使う必要があります",
 		ReportFormat:       "--format は markdown、junit、json のいずれかです",
+		UploadNotFile:      "{path}: アップロードできるのは通常のファイルのみです",
+		UploadTooLarge:     "{path} は 100 MiB を超えているためアップロードしませんでした",
+		AnswerTooLarge:     "未比較: {scenario}、リクエスト {step} ({request})、応答が 64 MiB を超えています",
+		CutOff:             "最後まで比較していません: {scenario}、リクエスト {step} ({request}): {what}",
 	},
 	Show: ShowText{
 		NothingFound:    "前回の実行で差分はありませんでした",
@@ -233,6 +237,7 @@ var ja = Messages{
 		CallNew:       "{subject} が呼び出されるようになりました",
 		CallCount:     "{subject} の呼び出しは {head} 回（以前は {base}）",
 		CallValue:     "{subject}: {base} → {head}",
+		Stops:         "シナリオを続行できません: {head}",
 		Times:         Plural{"（{n} 回）", "（{n} 回）"},
 	},
 	Hint: HintText{

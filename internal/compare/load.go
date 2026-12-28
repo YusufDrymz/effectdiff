@@ -18,6 +18,7 @@ type loaded struct {
 	name     string
 	requests []string // as written, without the values of variables
 	steps    []*step
+	stopped  string // why the remaining requests were not sent
 }
 
 // step is a request with its effects, prepared for comparison.
@@ -49,6 +50,8 @@ type query struct {
 	sql      statement
 	undone   bool // rolled back
 	late     bool // started after the response was complete
+	// truncated means that only the beginning of it was seen.
+	truncated bool
 }
 
 // statement is SQL as it was sent.
@@ -75,27 +78,28 @@ func load(r Run) []loaded {
 	committed := commits(r)
 	shapes := map[statement]*shape{}
 	types := pgtype.NewMap()
+	names := sharedNames(r.Dependencies)
 
 	var out []loaded
 	for _, result := range r.Results {
-		s := loaded{name: result.Scenario.Name}
+		s := loaded{name: result.Scenario.Name, stopped: result.Stopped}
 		for i, in := range result.Steps {
 			st := &step{started: in.Start, seeded: r.Started, response: in.Response, rows: r.Rows}
 			events := slices.Clone(in.Events)
 			slices.SortStableFunc(events, func(a, b observe.Event) int { return a.Start().Compare(b.Start()) })
 			for _, e := range events {
 				if e.Row != nil {
-					st.stored = append(st.stored, loadRow(e.Row))
+					st.stored = append(st.stored, names.rename(loadRow(e.Row), e.Source))
 					continue
 				}
 				if e.Call != nil {
 					item := loadCall(e.Source, e.Call)
-					item.late = e.Late
+					item.late, item.truncated = e.Late, e.Call.Truncated
 					st.calls, st.all = append(st.calls, item), append(st.all, item)
 					continue
 				}
 				if e.Command != nil {
-					item := loadCommand(e.Command)
+					item := names.rename(loadCommand(e.Command), e.Source)
 					item.late = e.Late
 					st.place(item, !item.undone)
 					continue
@@ -111,11 +115,11 @@ func load(r Run) []loaded {
 				if sh.class == ignored || q.Continued || q.Aborted {
 					continue
 				}
-				item := &query{shape: sh, values: values(types, sh, q.Params), rows: affected(q.Tags), code: q.Code, message: q.Message, sql: id, late: e.Late}
+				item := &query{shape: sh, values: values(types, sh, q.Params), rows: affected(q.Tags), code: q.Code, message: q.Message, sql: id, late: e.Late, truncated: q.Truncated}
 				for _, p := range q.Returned {
 					item.returned = append(item.returned, decode(types, p)...)
 				}
-				st.place(item, q.Tx == 0 || committed[txKey{e.Source, q.Conn, q.Tx}])
+				st.place(names.rename(item, e.Source), q.Tx == 0 || committed[txKey{e.Source, q.Conn, q.Tx}])
 			}
 			s.requests = append(s.requests, result.Scenario.Steps[i].Request)
 			s.steps = append(s.steps, st)

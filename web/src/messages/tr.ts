@@ -67,6 +67,7 @@ export const tr: Messages = {
     status: 'Status code değişti',
     succeeds: 'Eskiden reddedilen istek artık çalışıyor',
     no_answer: 'Artık yanıt gelmiyor',
+    stops: 'Senaryo devam edemiyor',
     field_missing: '{subject} artık yok',
     field_null: '{subject} artık null',
     field_type: '{subject} artık başka tipte',

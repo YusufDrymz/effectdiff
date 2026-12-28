@@ -49,6 +49,9 @@ func compareResponse(base, again, head driver.Response, learn, judge *pair, out 
 		return false // another answer altogether, its fields say nothing new
 	}
 	compareHeaders(base.Header, again.Header, head.Header, judge, out)
+	if base.TooLarge || again.TooLarge || head.TooLarge {
+		return false // Incomplete says so
+	}
 
 	b, okBase := parseJSON(base.Body)
 	a, okAgain := parseJSON(again.Body)

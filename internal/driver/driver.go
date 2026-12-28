@@ -16,6 +16,9 @@ import (
 
 const requestTimeout = 30 * time.Second
 
+// MaxAnswer bounds an answer, it is kept in memory and parsed as a whole.
+const MaxAnswer = 64 << 20
+
 // Driver runs scenarios one request at a time.
 type Driver struct {
 	URL       string
@@ -51,6 +54,8 @@ type Response struct {
 	Body     []byte
 	Duration time.Duration
 	Err      error // no complete answer
+	// TooLarge means the body was over MaxAnswer and is not kept.
+	TooLarge bool
 }
 
 // Run sends every request of every scenario. An error means the run itself is
@@ -117,6 +122,9 @@ func (d *Driver) scenario(ctx context.Context, s *scenario.Scenario) (Result, er
 		}
 		if err := s.Steps[i].Extract(step.Response.Header, step.Response.Body, vars); err != nil {
 			result.Stopped = err.Error()
+			if step.Response.TooLarge {
+				result.Stopped += " (the answer is too large)"
+			}
 			break
 		}
 	}
@@ -143,6 +151,9 @@ func send(client *http.Client, req *http.Request) (r Response) {
 	}
 	defer func() { _ = res.Body.Close() }()
 	r = Response{Status: res.StatusCode, Header: res.Header}
-	r.Body, r.Err = io.ReadAll(res.Body)
+	r.Body, r.Err = io.ReadAll(io.LimitReader(res.Body, MaxAnswer+1))
+	if len(r.Body) > MaxAnswer {
+		r.Body, r.TooLarge = nil, true
+	}
 	return r
 }

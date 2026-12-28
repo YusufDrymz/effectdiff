@@ -149,12 +149,15 @@ func compareCalls(base, again, head *step, learn, judge *pair, out *collector) {
 			diffCall(judge, noises[m[0].text], m[0], m[1], out)
 		}
 	}
+	compareOutcomes(noises, pairs, out)
 }
 
 type callVariation struct {
 	args, body *noise
 	path       map[int]bool
 	text       bool // a body that is not JSON
+	status     bool
+	mediaType  bool
 }
 
 func newNoise() *noise {
@@ -180,6 +183,8 @@ func callNoise(learn *pair, base, again []*query) map[string]*callVariation {
 		n.args.learn(learn, "?", "", x.args, y.args)
 		n.body.learn(learn, "$", "", x.body, y.body)
 		n.text = n.text || !x.json && x.body != y.body
+		n.status = n.status || status(m[0].call) != status(m[1].call)
+		n.mediaType = n.mediaType || mediaType(m[0].call) != mediaType(m[1].call)
 	}
 	return out
 }
@@ -195,7 +200,7 @@ func diffCall(judge *pair, n *callVariation, b, h *query, out *collector) {
 	// The differences inside the documents are found like those in a response.
 	// What they mean is another matter: nobody can say whether the other service
 	// needs the field that is gone.
-	inside := &collector{scenario: out.scenario, step: out.step, request: out.request}
+	inside := &collector{scenario: out.scenario, step: out.step, request: out.request, inner: true}
 	(&jsonDiff{judge, n.args, inside}).diff("?", "", x.args, y.args)
 	switch {
 	case x.json && y.json:
