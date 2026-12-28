@@ -3,6 +3,8 @@ package i18n
 var ptBR = Messages{
 	Lang: PTBR,
 	Common: CommonText{
+		Symlink:            "{file} é um link simbólico, o effectdiff não grava através de links. Remova-o e execute novamente.",
+		HostAccess:         "o serviço {service} pede {setting}, o que lhe dá acesso a esta máquina. O effectdiff não inicia um serviço assim: liste-o em compose.without.",
 		UnknownLanguage:    "idioma desconhecido {name}, use um de {list}",
 		UnknownCommand:     `comando desconhecido {name}, execute "effectdiff help"`,
 		UnexpectedArgument: "{command}: argumento inesperado {arg}",

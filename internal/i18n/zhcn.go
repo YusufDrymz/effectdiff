@@ -3,6 +3,8 @@ package i18n
 var zhCN = Messages{
 	Lang: ZHCN,
 	Common: CommonText{
+		Symlink:            "{file} 是符号链接，effectdiff 不会通过链接写入。请删除它后重新运行。",
+		HostAccess:         "服务 {service} 要求 {setting}，这会让它访问本机。effectdiff 不会启动这样的服务：请将它列入 compose.without。",
 		UnknownLanguage:    "未知语言 {name}，可选：{list}",
 		UnknownCommand:     `未知命令 {name}，请运行 "effectdiff help"`,
 		UnexpectedArgument: "{command}：多余的参数 {arg}",

@@ -3,6 +3,8 @@ package i18n
 var en = Messages{
 	Lang: EN,
 	Common: CommonText{
+		Symlink:            "{file} is a symbolic link, effectdiff does not write through links. Remove it and run again.",
+		HostAccess:         "service {service} asks for {setting}, which gives it access to this machine. effectdiff does not start such a service: list it in compose.without.",
 		UnknownLanguage:    "unknown language {name}, use one of {list}",
 		UnknownCommand:     `unknown command {name}, run "effectdiff help"`,
 		UnexpectedArgument: "{command}: unexpected argument {arg}",

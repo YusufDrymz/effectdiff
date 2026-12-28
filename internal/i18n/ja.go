@@ -3,6 +3,8 @@ package i18n
 var ja = Messages{
 	Lang: JA,
 	Common: CommonText{
+		Symlink:            "{file} はシンボリックリンクです。effectdiff はリンク経由では書き込みません。削除してから再実行してください。",
+		HostAccess:         "サービス {service} は {setting} を要求しており、このマシンにアクセスできるようになります。effectdiff はそのようなサービスを起動しません。compose.without に追加してください。",
 		UnknownLanguage:    "不明な言語 {name} です。指定できるのは {list}",
 		UnknownCommand:     `不明なコマンド {name} です。"effectdiff help" を実行してください`,
 		UnexpectedArgument: "{command}: 余分な引数 {arg}",

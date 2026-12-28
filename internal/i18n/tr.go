@@ -4,6 +4,8 @@ package i18n
 var tr = Messages{
 	Lang: TR,
 	Common: CommonText{
+		Symlink:            "{file} bir sembolik bağlantı, effectdiff bağlantılar üzerinden yazmaz. Bağlantıyı silip yeniden çalıştırın.",
+		HostAccess:         "{service} servisi {setting} istiyor, bu da ona bu makineye erişim verir. effectdiff böyle bir servisi başlatmaz: onu compose.without listesine ekleyin.",
 		UnknownLanguage:    "bilinmeyen dil {name}, şunlardan biri olmalı: {list}",
 		UnknownCommand:     `bilinmeyen komut {name}, "effectdiff help" çalıştırın`,
 		UnexpectedArgument: "{command}: beklenmeyen argüman {arg}",

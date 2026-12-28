@@ -3,11 +3,13 @@ package compose
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/YusufDrymz/effectdiff/internal/docker"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // transform turns the model of the user's project into the model of a private
@@ -35,6 +37,9 @@ func (t *transform) apply(without []string) error {
 		return fmt.Errorf("no service is left to start in the compose file")
 	}
 	for _, name := range sortedKeys(services) {
+		if setting := hostAccess(object(services[name])); setting != "" {
+			return errors.New(i18n.F(i18n.T().Common.HostAccess, "service", name, "setting", setting))
+		}
 		if err := t.service(name, object(services[name])); err != nil {
 			return err
 		}

@@ -19,6 +19,7 @@ type Messages struct {
 
 // CommonText is used by several commands.
 type CommonText struct {
+	Symlink, HostAccess                                                                   string
 	UnknownLanguage, UnknownCommand, UnexpectedArgument, Hint, Warning, Note, Interrupted string
 }
 
