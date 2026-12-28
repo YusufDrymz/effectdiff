@@ -56,6 +56,64 @@ To report without blocking, set `continue-on-error: true` on the step.
 The base is the merge base with the branch the pull request targets. `--base` in `args` picks
 another.
 
+### What runs with the token
+
+effectdiff builds and starts the service of both versions, and runs your test command. The code
+of the pull request therefore runs in the same job, on the same runner, as the step that writes
+the comment. In the workflow above that job has a token with `pull-requests: write`. Code that
+runs there, a dependency's install script included, can change files that a later step runs and
+so get hold of that token. Pull requests from forks and from Dependabot get a read-only token
+and cannot.
+
+If your repository does not want that, keep the job that runs the code read-only and comment from
+a second workflow:
+
+```yaml
+# .github/workflows/effectdiff.yml
+name: effectdiff
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  effectdiff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: YusufDrymz/effectdiff/action@main
+        with:
+          comment: false
+```
+
+```yaml
+# .github/workflows/effectdiff-comment.yml
+name: effectdiff comment
+on:
+  workflow_run:
+    workflows: [effectdiff]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: YusufDrymz/effectdiff/action/comment@main
+```
+
+This covers forks too, so it replaces the workflow of the next section. It protects the token
+from the code that runs, not from someone who may push branches: a pull request from your own
+repository can edit its workflow and ask for more permissions. And what the comment says comes
+from the run of that code, see below.
+
 ### Pull requests from forks
 
 Their token is read-only, so the action says so in a notice and does not comment. Dependabot
@@ -88,7 +146,9 @@ jobs:
 It runs with write permission and reads what a run of untrusted code left behind, so:
 
 - It checks out nothing and runs nothing from the artifact.
-- It takes the pull request number only if that pull request is at the commit the run tested.
+- It takes the pull request number only if that is the one open pull request of the run's branch
+  at the commit the run tested. When the same commit is open against two branches, or the pull
+  request is closed by then, nobody is told.
 - It reads two files from the artifact, up to a size limit, and writes the comment again from
   the result, so the escaping does not depend on the fork.
 

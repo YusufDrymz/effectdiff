@@ -193,7 +193,7 @@ member() {
 # The artifact was made by the code of the pull request: nothing in it is
 # trusted, run or pasted anywhere. The comment is written again here.
 from_artifact() {
-	local id=$1 key=$2 dir pr got sha repo
+	local id=$1 key=$2 dir pr got sha repo branch
 	dir=$(mktemp -d "$temp/effectdiff-from.XXXXXX")
 	gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$dir/artifact.zip"
 	pr=$(member "$dir/artifact.zip" pr-number 16)
@@ -202,9 +202,17 @@ from_artifact() {
 	# The number is only believed if that pull request is what the run tested.
 	sha=$(event .workflow_run.head_sha)
 	repo=$(event .workflow_run.head_repository.full_name)
-	got=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '"\(.head.sha) \(.head.repo.full_name) \(.base.repo.full_name)"')
-	if [[ -z $sha || -z $repo || $got != "$sha $repo $GITHUB_REPOSITORY" ]]; then
-		echo "::notice::no comment: pull request $pr is not at the commit this run tested"
+	branch=$(event .workflow_run.head_branch)
+	[[ -n $sha && -n $repo && -n $branch ]] || fail "the event does not say what the run tested"
+	# The artifact cannot choose between pull requests: one commit can be open
+	# against several branches, and the run does not say which of them it compared.
+	got=$(ED_SHA=$sha ED_REPO=$repo gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+		-f state=open -f "head=${repo%%/*}:$branch" -f per_page=100 --jq '.[]
+		| select(.head.sha == env.ED_SHA and .head.repo.full_name == env.ED_REPO
+			and .base.repo.full_name == env.GITHUB_REPOSITORY)
+		| .number')
+	if [[ $got != "$pr" ]]; then
+		echo "::notice::no comment: $pr is not the one open pull request at the commit this run tested"
 		return 0
 	fi
 

@@ -5,6 +5,7 @@ package action_test
 import (
 	"archive/zip"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,7 @@ while [[ $# -gt 0 ]]; do
 	--method) method=$2; shift ;;
 	--jq) filter=$2; shift ;;
 	-F) body=${2#body=@}; shift ;;
+	-f) echo "$2" >>"$FAKE/query"; shift ;;
 	--paginate) ;;
 	*) path=$1 ;;
 	esac
@@ -34,7 +36,7 @@ case "$method $path" in
 "GET "*/comments*) answer "$FAKE/comments.json" ;;
 "GET "*/runs/*/artifacts*) answer "$FAKE/artifacts.json" ;;
 "GET "*/zip) cat "$FAKE/artifact.zip" ;;
-"GET "*/pulls/*) answer "$FAKE/pull.json" ;;
+"GET "*/pulls) answer "$FAKE/pulls.json" ;;
 "POST "* | "PATCH "*) [[ -z $FAKE_READONLY ]] || exit 1; cp "$body" "$FAKE/body" ;;
 *) exit 1 ;;
 esac
@@ -286,8 +288,12 @@ func (j *job) artifact(size int, files map[string]string) {
 		{"id": 6, "size_in_bytes": 1, "name": "effectdiff-comment-$(id)"},
 	}})
 	j.write(filepath.Join(j.fake, "artifacts.json"), string(all))
-	j.write(filepath.Join(j.fake, "event.json"), `{"workflow_run":{"id":11,"head_sha":"abc","head_repository":{"full_name":"someone/shop"}}}`)
-	j.write(filepath.Join(j.fake, "pull.json"), `{"head":{"sha":"abc","repo":{"full_name":"someone/shop"}},"base":{"repo":{"full_name":"acme/shop"}}}`)
+	j.write(filepath.Join(j.fake, "event.json"), `{"workflow_run":{"id":11,"head_sha":"abc","head_branch":"fix","head_repository":{"full_name":"someone/shop"}}}`)
+	j.write(filepath.Join(j.fake, "pulls.json"), "["+pull(7, "abc", "someone/shop")+"]")
+}
+
+func pull(number int, sha, repo string) string {
+	return fmt.Sprintf(`{"number":%d,"head":{"sha":%q,"repo":{"full_name":%q}},"base":{"repo":{"full_name":"acme/shop"}}}`, number, sha, repo)
 }
 
 func TestFromRun(t *testing.T) {
@@ -296,6 +302,7 @@ func TestFromRun(t *testing.T) {
 	j.artifact(100, map[string]string{"pr-number": "7\n", "result.json": `{"requests":3}`, "comment.md": "@everyone", "../evil": "x"})
 	j.must("from-run")
 	contains(t, j.read("calls"), "GET repos/acme/shop/actions/artifacts/5/zip", "POST repos/acme/shop/issues/7/comments")
+	contains(t, j.read("query"), "head=someone:fix", "state=open")
 	contains(t, j.read("body"), `{"requests":3}`, "<!-- effectdiff-report:api -->")
 	if strings.Contains(j.read("body"), "@everyone") || strings.Contains(j.read("calls"), "artifacts/6") {
 		t.Errorf("took what it should not: %s", j.read("calls"))
@@ -315,15 +322,17 @@ func TestFromRunRefuses(t *testing.T) {
 		{"large result", 100, map[string]string{"pr-number": "7", "result.json": strings.Repeat(" ", 6<<20)}, "", 2},
 		{"not a number", 100, map[string]string{"pr-number": "7/../../x"}, "", 2},
 		{"two numbers", 100, map[string]string{"pr-number": "7\n8"}, "", 2},
-		{"another pull request", 100, good, `{"head":{"sha":"def","repo":{"full_name":"someone/shop"}},"base":{"repo":{"full_name":"acme/shop"}}}`, 0},
-		{"another fork", 100, good, `{"head":{"sha":"abc","repo":{"full_name":"other/shop"}},"base":{"repo":{"full_name":"acme/shop"}}}`, 0},
+		{"another commit", 100, good, "[" + pull(7, "def", "someone/shop") + "]", 0},
+		{"another fork", 100, good, "[" + pull(7, "abc", "other/shop") + "]", 0},
+		{"another number", 100, good, "[" + pull(8, "abc", "someone/shop") + "]", 0},
+		{"two targets", 100, good, "[" + pull(7, "abc", "someone/shop") + "," + pull(8, "abc", "someone/shop") + "]", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			j := newJob(t)
 			j.artifact(c.size, c.files)
 			if c.pull != "" {
-				j.write(filepath.Join(j.fake, "pull.json"), c.pull)
+				j.write(filepath.Join(j.fake, "pulls.json"), c.pull)
 			}
 			out, code := j.step("from-run")
 			if code != c.code {
@@ -334,6 +343,36 @@ func TestFromRunRefuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The variant of docs/ci.md in which the job that runs the code cannot write:
+// no comment there, and the comment action does it for every pull request.
+func TestSeparateCommentWorkflow(t *testing.T) {
+	j := newJob(t)
+	j.env["INPUT_COMMENT"] = "false"
+	j.must("compare")
+	j.must("comment")
+	if j.read("calls") != "" {
+		t.Errorf("the job called the API: %s", j.read("calls"))
+	}
+	// What the upload step of the action picks up.
+	directory := filepath.Join(j.temp, "effectdiff", "comment")
+	contains(t, j.read("output"), "pull-request=7")
+	files := map[string]string{}
+	for _, name := range []string{"pr-number", "result.json"} {
+		data, err := os.ReadFile(filepath.Join(directory, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = string(data)
+	}
+
+	j.artifact(100, files)
+	j.write(filepath.Join(j.fake, "event.json"), `{"workflow_run":{"id":11,"head_sha":"abc","head_branch":"fix","head_repository":{"full_name":"acme/shop"}}}`)
+	j.write(filepath.Join(j.fake, "pulls.json"), "["+pull(7, "abc", "acme/shop")+"]")
+	j.must("from-run")
+	contains(t, j.read("calls"), "POST repos/acme/shop/issues/7/comments")
+	contains(t, j.read("body"), `"requests": 3`)
 }
 
 func TestRelease(t *testing.T) {
