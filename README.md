@@ -122,6 +122,9 @@ The page of the report is written in Vue and committed as built, so the binary n
 After a change in `web`, run `make web`, which needs Node.js 22 or later. For `npm run dev`, copy
 a `.effectdiff/last.json` to `web/dev-result.json`.
 
+The website is made from `docs` by `npm ci && npm run build` in `site`. Its tests want the Turkish
+pages in `docs/tr` to have the same sections and code as the English ones.
+
 ## License
 
 [MIT](LICENSE)

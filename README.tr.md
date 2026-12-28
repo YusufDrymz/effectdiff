@@ -31,7 +31,7 @@ go install github.com/YusufDrymz/effectdiff/cmd/effectdiff@latest
 
 Linux, macOS ve Windows için hazır dosyalar
 [releases](https://github.com/YusufDrymz/effectdiff/releases) sayfasında, Linux makineler için bir de
-[imaj](docs/ci.md#the-image) var. git ve Docker gerekir. Windows'ta yalnızca Docker istemeyen
+[imaj](docs/tr/ci.md#imaj) var. git ve Docker gerekir. Windows'ta yalnızca Docker istemeyen
 bölümler test ediliyor.
 
 ## Başlangıç
@@ -96,14 +96,12 @@ gRPC, WebSocket ve mesaj kuyruklarını anlamaz. MySQL'de trigger'ların yaptı�
 
 ## Belgeler
 
-Belgeler şimdilik İngilizce:
-
-- [Karşılaştırma nasıl çalışır](docs/comparing.md), önem dereceleri, canlı sayfa ve `--watch`
-- [Senaryolar](docs/scenarios.md)
-- [Veritabanları ve diğer servisler](docs/databases.md)
-- [Config](docs/config.md)
-- [CI](docs/ci.md)
-- Diller, sürücüler ve HTTP istemcileriyle [uyumluluk](docs/compatibility.md)
+- [Karşılaştırma nasıl çalışır](docs/tr/comparing.md), önem dereceleri, canlı sayfa ve `--watch`
+- [Senaryolar](docs/tr/scenarios.md)
+- [Veritabanları ve diğer servisler](docs/tr/databases.md)
+- [Config](docs/tr/config.md)
+- [CI](docs/tr/ci.md)
+- Diller, sürücüler ve HTTP istemcileriyle [uyumluluk](docs/tr/compatibility.md)
 
 Komut satırının dili sırayla `--lang`, `EFFECTDIFF_LANG` ve sistem diline göre seçilir, CI'da
 İngilizce kalır. Rapor tarayıcının dilini izler, menüden değiştirilebilir.
@@ -117,6 +115,9 @@ make build
 
 Rapor sayfası Vue ile yazıldı ve derlenmiş haliyle repoda duruyor, bu yüzden yalnızca Go yeter.
 `web` altında bir şey değişince `make web` çalıştır; Node.js 22 ya da üstü ister.
+
+Web sitesi, `site` içinde `npm ci && npm run build` ile `docs` klasöründen üretilir. Testleri, `docs/tr`
+altındaki Türkçe sayfaların İngilizceleriyle aynı bölümleri ve kodu içermesini ister.
 
 ## Lisans
 
