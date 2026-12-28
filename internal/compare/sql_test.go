@@ -28,7 +28,7 @@ func TestShape(t *testing.T) {
 		{"SELECT $x, \"open /* never closed", `select $ x , open /* never closed`, "read", ""},
 	}
 	for _, tt := range tests {
-		s := parseSQL(tt.sql)
+		s := parseSQL(postgres, tt.sql)
 		kind := map[class]string{read: "read", ignored: "ignored", write: strings.TrimSpace(s.verb + " " + s.table)}[s.class]
 		var slots []string
 		for _, sl := range s.slots {
@@ -52,9 +52,32 @@ func FuzzParseSQL(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, sql string) {
-		a, b := parseSQL(sql), parseSQL("\n "+sql)
+		a, b := parseSQL(postgres, sql), parseSQL(postgres, "\n "+sql)
 		if a.text != b.text || len(a.slots) != len(b.slots) {
 			t.Errorf("white space matters: %q and %q", a.text, b.text)
 		}
 	})
+}
+
+func TestMySQLShape(t *testing.T) {
+	tests := []struct{ sql, text, kind string }{
+		{"SELECT `a`.`B` FROM `Orders` a WHERE x = \"it\\\"s\" # why\n AND y = ?", "select a . b from orders a where x = ? and y = ?", " "},
+		{"INSERT IGNORE INTO items (a) VALUES (?), (?)", "insert ignore into items ( a ) values ( ? )", "insert items"},
+		{"INSERT items SET a = ? ON DUPLICATE KEY UPDATE a = ?", "insert items set a = ? on duplicate key update a = ?", "insert items"},
+		{"REPLACE INTO items VALUES (1)", "replace into items values ( ? )", "replace items"},
+		{"SELECT REPLACE(a, 'x', 'y') FROM b", "select replace ( a , ? ) from b", " "},
+		{"DELETE FROM shop.items WHERE id = 1", "delete from shop . items where id = ?", "delete items"},
+	}
+	for _, tt := range tests {
+		if s := parseSQL(mysql, tt.sql); s.text != tt.text || s.verb+" "+s.table != tt.kind {
+			t.Errorf("%s\n got %s | %s %s\nwant %s | %s", tt.sql, s.text, s.verb, s.table, tt.text, tt.kind)
+		}
+	}
+	s := parseSQL(mysql, "UPDATE a SET b = ?, c = ? WHERE id = ?")
+	if len(s.slots) != 3 || s.slots[2] != (slot{param: 3, name: "id"}) {
+		t.Errorf("slots = %+v", s.slots)
+	}
+	if got := display(mysql, "SELECT `a` FROM b WHERE c = \"x\" AND d = ?"); got != "SELECT `a` FROM b WHERE c = ? AND d = ?" {
+		t.Errorf("display = %s", got)
+	}
 }

@@ -29,6 +29,8 @@ type Dependency struct {
 // The kinds of dependencies, the first part of the key.
 const (
 	Postgres = "postgres"
+	MySQL    = "mysql"
+	MariaDB  = "mariadb"
 	HTTP     = "http"
 )
 
@@ -72,18 +74,24 @@ func (s *Step) UnmarshalYAML(node *yaml.Node) error {
 // {{ postgres.main.url }}.
 var PostgresVars = []string{"url", "host", "port", "user", "password", "database"}
 
+// MySQLVars are the values a MySQL or MariaDB dependency offers.
+var MySQLVars = append([]string{"dsn"}, PostgresVars...)
+
 // HTTPVars are the values an HTTP dependency offers.
 var HTTPVars = []string{"url", "host", "port"}
 
 // The name ends up in container names and variables.
-var dependencyName = regexp.MustCompile(`^(postgres|http)\.[a-z][a-z0-9_]*$`)
+var dependencyName = regexp.MustCompile(`^(postgres|mysql|mariadb|http)\.[a-z][a-z0-9_]*$`)
 
 func (c *Config) variables() map[string]string {
 	vars := map[string]string{PortVar: ""}
 	for key := range c.Dependencies {
 		names := PostgresVars
-		if KindOf(key) == HTTP {
+		switch KindOf(key) {
+		case HTTP:
 			names = HTTPVars
+		case MySQL, MariaDB:
+			names = MySQLVars
 		}
 		for _, name := range names {
 			vars[key+"."+name] = ""
@@ -112,7 +120,7 @@ func (c *Config) checkDependencies(file string, root *yaml.Node) []error {
 		case dep.Upstream != "" || dep.Mode != "" || dep.Stubs != nil:
 			fail(fmt.Sprintf(`"upstream", "mode" and "stubs" are for HTTP services, %s is a database`, key))
 		case dep.Version == "" && dep.Image == "":
-			fail(fmt.Sprintf(`%s needs "version", the PostgreSQL version you run in production, or "image"`, key))
+			fail(fmt.Sprintf(`%s needs "version", the one you run in production, or "image"`, key))
 		case dep.Version != "" && dep.Image != "":
 			fail(`use either "version" or "image", not both`, "image")
 		}
@@ -128,12 +136,15 @@ func (c *Config) checkDependencies(file string, root *yaml.Node) []error {
 	return errs
 }
 
-// PostgresImage returns the image to run.
-func (d Dependency) PostgresImage() string {
+// IsDatabase reports whether the dependency runs in a container of its own.
+func IsDatabase(key string) bool { return KindOf(key) != HTTP }
+
+// ImageOf returns the image to run, the official ones are called like the kinds.
+func (d Dependency) ImageOf(key string) string {
 	if d.Image != "" {
 		return d.Image
 	}
-	return "postgres:" + strings.TrimSpace(d.Version)
+	return KindOf(key) + ":" + strings.TrimSpace(d.Version)
 }
 
 func (d *Dependency) checkHTTP(key string, fail func(msg string, path ...string)) {

@@ -13,8 +13,8 @@ var (
 
 // display returns a statement as its author wrote it, on one line. Literals
 // become "?", they can be somebody's data and results are written to disk.
-func display(sql string) string {
-	tokens, spans := scan(sql)
+func display(d dialect, sql string) string {
+	tokens, spans := scan(d, sql)
 	var b strings.Builder
 	for i, t := range tokens {
 		if t == (token{symbol, ";"}) && i == len(tokens)-1 {

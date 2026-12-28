@@ -1,0 +1,15 @@
+service:
+  build: go build -o bin/example .
+  start: ./bin/example
+  ready: /healthz
+  env:
+    DATABASE_DSN: "{{ mysql.main.dsn }}"
+
+dependencies:
+  mysql.main:
+    version: 8.4
+    setup:
+      - sql: schema.sql
+
+scenarios:
+  - scenarios/*.yaml

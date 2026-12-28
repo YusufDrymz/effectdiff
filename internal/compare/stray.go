@@ -13,7 +13,7 @@ import (
 // as late work of a request, that is where it belongs here as well. A statement
 // that did not run at all is not made up.
 func settleStrays(runs ...Run) []Run {
-	shapes := map[string]string{}
+	shapes := map[statement]string{}
 	shapeOf := func(e observe.Event) string {
 		if e.Call != nil {
 			return callShape(e.Source, e.Call).text
@@ -21,10 +21,11 @@ func settleStrays(runs ...Run) []Run {
 		if e.Row != nil {
 			return rowText(e.Row)
 		}
-		text, ok := shapes[e.Query.SQL]
+		d := dialectOf(e.Source)
+		text, ok := shapes[statement{d, e.Query.SQL}]
 		if !ok {
-			text = parseSQL(e.Query.SQL).text
-			shapes[e.Query.SQL] = text
+			text = parseSQL(d, e.Query.SQL).text
+			shapes[statement{d, e.Query.SQL}] = text
 		}
 		return text
 	}

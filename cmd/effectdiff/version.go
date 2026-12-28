@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/database"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/httpegress"
+	"github.com/YusufDrymz/effectdiff/internal/observe/mysqlwire"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -35,8 +37,8 @@ type version struct {
 	seeded   time.Time // when the setup of the databases began
 	stage    string    // what is going on: "build", "setup" or "start"
 
-	databases []*database.Postgres
-	proxies   []*pgwire.Proxy
+	databases []server
+	proxies   []proxy
 	outgoing  *outgoing
 	calls     *httpegress.Proxy
 	watchers  []*watcher
@@ -55,7 +57,7 @@ func newVersion(name string, tree source.Tree, runID string, cfg *config.Config,
 
 // busy reports whether a dependency is still working for the service.
 func (v *version) busy() bool {
-	return v.calls != nil && v.calls.Busy() || slices.ContainsFunc(v.proxies, (*pgwire.Proxy).Busy)
+	return v.calls != nil && v.calls.Busy() || slices.ContainsFunc(v.proxies, proxy.Busy)
 }
 
 func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {
@@ -129,10 +131,10 @@ func (v *version) build(ctx context.Context, reg *cleanup.Registry) error {
 
 func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg *config.Config) error {
 	for _, key := range slices.Sorted(maps.Keys(cfg.Dependencies)) {
-		if config.KindOf(key) != config.Postgres {
+		if !config.IsDatabase(key) {
 			continue
 		}
-		db, err := database.StartPostgres(ctx, reg, database.Spec{
+		db, err := startServer(ctx, reg, database.Spec{
 			RunID: v.spec.RunID, Version: v.spec.Name, Key: key, Dependency: cfg.Dependencies[key],
 			Dir: v.spec.Dir, LogDir: v.spec.LogDir,
 		})
@@ -144,13 +146,45 @@ func (v *version) startDatabases(ctx context.Context, reg *cleanup.Registry, cfg
 	return nil
 }
 
+// server is a database of the service.
+type server interface {
+	Key() string
+	Addr() string
+	Vars(addr string) map[string]string
+	Setup(ctx context.Context, reg *cleanup.Registry, env []string, vars map[string]string) error
+	Tables(ctx context.Context) (int, error)
+}
+
+// proxy sees what the service sends to a database.
+type proxy interface {
+	Serve(net.Listener)
+	Busy() bool
+	Close()
+}
+
+func startServer(ctx context.Context, reg *cleanup.Registry, spec database.Spec) (server, error) {
+	if config.KindOf(spec.Key) == config.Postgres {
+		return database.StartPostgres(ctx, reg, spec)
+	}
+	return database.StartMySQL(ctx, reg, spec)
+}
+
 // observe puts a proxy in front of db and returns the address for the service.
-func (v *version) observe(ctx context.Context, db *database.Postgres) (string, error) {
+func (v *version) observe(ctx context.Context, db server) (string, error) {
 	l, addr, err := v.listen(ctx)
 	if err != nil {
 		return "", err
 	}
-	p := &pgwire.Proxy{Upstream: db.Addr(), OnQuery: func(q pgwire.Query) { v.onQuery(db.Key(), q) }, OnError: v.onError}
+	onQuery := func(q pgwire.Query) { v.onQuery(db.Key(), q) }
+	var p proxy = &pgwire.Proxy{Upstream: db.Addr(), OnQuery: onQuery, OnError: v.onError}
+	if _, ok := db.(*database.MySQL); ok {
+		var convert observe.MySQL
+		p = &mysqlwire.Proxy{Upstream: db.Addr(), OnError: v.onError, OnQuery: func(q mysqlwire.Query) {
+			for _, q := range convert.Convert(q) {
+				onQuery(q)
+			}
+		}}
+	}
 	go p.Serve(l)
 	v.proxies = append(v.proxies, p)
 	v.closers = append(v.closers, func() {
@@ -181,7 +215,12 @@ func (v *version) watchRows(ctx context.Context) {
 	for _, db := range v.databases {
 		w := &watcher{source: db.Key()}
 		v.watchers = append(v.watchers, w)
-		rows, err := db.WatchRows(ctx)
+		pg, ok := db.(*database.Postgres)
+		if !ok {
+			w.failed = true // the statements have to do
+			continue
+		}
+		rows, err := pg.WatchRows(ctx)
 		if err != nil {
 			w.failed = true
 			v.onError(err)

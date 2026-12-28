@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -27,7 +26,7 @@ const (
 	startTimeout = time.Minute
 )
 
-// Spec describes one PostgreSQL server. Every version of the service gets its
+// Spec describes one database server. Every version of the service gets its
 // own: migrations create roles, and those are shared by a whole server.
 type Spec struct {
 	RunID      string
@@ -47,8 +46,8 @@ type Postgres struct {
 
 // StartPostgres starts an empty server and waits until it accepts connections.
 func StartPostgres(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Postgres, error) {
-	p := &Postgres{spec: spec, container: "effectdiff-" + spec.RunID + "-" + spec.Version + "-" + strings.ReplaceAll(spec.Key, ".", "-")}
-	image := spec.Dependency.PostgresImage()
+	p := &Postgres{spec: spec, container: spec.containerName()}
+	image := spec.Dependency.ImageOf(spec.Key)
 	if err := docker.Pull(ctx, image, nil); err != nil {
 		return nil, err
 	}
@@ -124,10 +123,8 @@ func (p *Postgres) Vars(addr string) map[string]string {
 func (p *Postgres) Setup(ctx context.Context, reg *cleanup.Registry, env []string, vars map[string]string) error {
 	host, port, _ := net.SplitHostPort(p.addr)
 	env = append(env, "PGHOST="+host, "PGPORT="+port, "PGUSER="+user, "PGPASSWORD="+password, "PGDATABASE="+dbName, "PGSSLMODE=disable")
-	for i, step := range p.spec.Dependency.Setup {
-		if err := p.step(ctx, reg, i+1, step, env, vars); err != nil {
-			return err
-		}
+	if err := p.spec.setup(ctx, reg, env, vars, p.runFile); err != nil {
+		return err
 	}
 	if err := p.sql(ctx,
 		disconnect(dbName),
@@ -138,47 +135,10 @@ func (p *Postgres) Setup(ctx context.Context, reg *cleanup.Registry, env []strin
 	return p.Reset(ctx)
 }
 
-func (p *Postgres) step(ctx context.Context, reg *cleanup.Registry, n int, step config.Step, env []string, vars map[string]string) error {
-	title := fmt.Sprintf("%s setup step %d", p.spec.Key, n)
-	if step.SQL == "" {
-		line, err := config.Expand(step.Run, vars)
-		if err != nil {
-			return err
-		}
-		log := filepath.Join(p.spec.LogDir, fmt.Sprintf("%s-%s-setup-%d.log", p.spec.Version, p.spec.Key, n))
-		return runtime.Command{Title: title + " (" + step.Run + ")", Line: line, Dir: p.spec.Dir, Env: env, Log: log}.Run(ctx, reg)
-	}
-	pattern := step.SQL
-	if !filepath.IsAbs(pattern) {
-		pattern = filepath.Join(p.spec.Dir, pattern)
-	}
-	files := []string{pattern}
-	if strings.ContainsAny(step.SQL, "*?[") {
-		var err error
-		if files, err = filepath.Glob(pattern); err != nil {
-			return fmt.Errorf("%s: %s: %w", title, step.SQL, err)
-		}
-		if len(files) == 0 {
-			return fmt.Errorf("%s: no file matches %s", title, step.SQL)
-		}
-	}
-	for _, path := range files { // sorted by name
-		if err := p.runFile(ctx, title, path); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (p *Postgres) runFile(ctx context.Context, title, path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return fmt.Errorf("%s: %w", title, err)
-	}
-	defer func() { _ = f.Close() }()
+func (p *Postgres) runFile(ctx context.Context, title string, f *os.File) error {
 	// psql from the image, so it does not have to be installed here.
-	_, err = docker.Cmd{Args: append([]string{"exec", "-i"}, p.psql(dbName, "-f", "-")...), Stdin: f}.Run(ctx)
-	return p.psqlError(ctx, title+" ("+filepath.Base(path)+")", err)
+	_, err := docker.Cmd{Args: append([]string{"exec", "-i"}, p.psql(dbName, "-f", "-")...), Stdin: f}.Run(ctx)
+	return p.psqlError(ctx, title, err)
 }
 
 // Reset puts the database back to the state after setup. Open connections are

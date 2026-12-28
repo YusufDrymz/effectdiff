@@ -49,10 +49,10 @@ func withRun(fn func(reg *cleanup.Registry, runID, workDir string) error) (err e
 
 func pullImages(ctx context.Context, cfg *config.Config, stderr io.Writer) error {
 	for key, dep := range cfg.Dependencies {
-		if config.KindOf(key) != config.Postgres {
+		if !config.IsDatabase(key) {
 			continue
 		}
-		image := dep.PostgresImage()
+		image := dep.ImageOf(key)
 		if err := docker.Pull(ctx, image, func() { _, _ = fmt.Fprintf(stderr, "pulling %s...\n", image) }); err != nil {
 			return err
 		}

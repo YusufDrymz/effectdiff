@@ -23,12 +23,12 @@
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
-        "^postgres\\.[a-z][a-z0-9_]*$": {
+        "^(postgres|mysql|mariadb)\\.[a-z][a-z0-9_]*$": {
           "type": "object",
           "additionalProperties": false,
           "oneOf": [{ "required": ["version"] }, { "required": ["image"] }],
           "properties": {
-            "version": { "type": ["string", "number"], "description": "Tag of the official PostgreSQL image." },
+            "version": { "type": ["string", "number"], "description": "Tag of the official image." },
             "image": { "type": "string" },
             "setup": {
               "type": "array",

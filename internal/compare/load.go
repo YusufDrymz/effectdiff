@@ -46,9 +46,15 @@ type query struct {
 	rows     int // affected or returned, from the command tag
 	code     string
 	message  string
-	sql      string // as sent
-	undone   bool   // rolled back
-	late     bool   // started after the response was complete
+	sql      statement
+	undone   bool // rolled back
+	late     bool // started after the response was complete
+}
+
+// statement is SQL as it was sent.
+type statement struct {
+	dialect dialect
+	sql     string
 }
 
 // value is a parameter or literal as text.
@@ -67,7 +73,7 @@ func (v value) String() string {
 
 func load(r Run) []loaded {
 	committed := commits(r)
-	shapes := map[string]*shape{}
+	shapes := map[statement]*shape{}
 	types := pgtype.NewMap()
 
 	var out []loaded
@@ -89,16 +95,17 @@ func load(r Run) []loaded {
 					continue
 				}
 				q := e.Query
-				sh := shapes[q.SQL]
+				id := statement{dialectOf(e.Source), q.SQL}
+				sh := shapes[id]
 				if sh == nil {
-					sh = parseSQL(q.SQL)
-					shapes[q.SQL] = sh
+					sh = parseSQL(id.dialect, q.SQL)
+					shapes[id] = sh
 				}
 				// Further portions of a result belong to the first one.
 				if sh.class == ignored || q.Continued || q.Aborted {
 					continue
 				}
-				item := &query{shape: sh, values: values(types, sh, q.Params), rows: affected(q.Tags), code: q.Code, message: q.Message, sql: q.SQL, late: e.Late}
+				item := &query{shape: sh, values: values(types, sh, q.Params), rows: affected(q.Tags), code: q.Code, message: q.Message, sql: id, late: e.Late}
 				for _, p := range q.Returned {
 					item.returned = append(item.returned, decode(types, p)...)
 				}

@@ -72,7 +72,7 @@ func Steps(base, head []Run, found []finding.Finding) []Step {
 	}
 
 	out := []Step{}
-	texts := map[string]string{}
+	texts := map[statement]string{}
 	for i, s := range b {
 		for j, st := range s.steps {
 			step := Step{Scenario: s.name, Step: j + 1, Request: s.requests[j], Base: answered(st.response)}
@@ -128,7 +128,7 @@ func (q *query) outcome() string {
 	return ""
 }
 
-func rows(p *pair, found []finding.Finding, texts map[string]string) []Row {
+func rows(p *pair, found []finding.Finding, texts map[statement]string) []Row {
 	out := []Row{}
 	for _, r := range arrange(p) {
 		item := Row{Kind: r.kind, BaseCount: len(r.base), HeadCount: len(r.head), Late: r.either().late, Call: r.either().call != nil}
@@ -141,7 +141,7 @@ func rows(p *pair, found []finding.Finding, texts map[string]string) []Row {
 				return q.text, q.outcome()
 			}
 			if texts[q.sql] == "" {
-				texts[q.sql] = display(q.sql)
+				texts[q.sql] = display(q.sql.dialect, q.sql.sql)
 			}
 			return texts[q.sql], q.outcome()
 		}

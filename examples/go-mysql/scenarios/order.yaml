@@ -1,0 +1,8 @@
+name: order
+steps:
+  - request: POST /orders
+    body: { customer: Edsger, items: [A1, C3] }
+    save: { order: $.id }
+  - request: GET /orders/{{ order }}
+  - request: DELETE /orders/{{ order }}
+  - request: GET /orders/{{ order }}

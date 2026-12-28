@@ -75,6 +75,14 @@ head      290µs  SELECT array_agg(sku ORDER BY id) FROM items WHERE order_id = 
 The proxy does not encrypt, so a client that insists on TLS (`sslmode=require`) cannot
 connect. The provided URL has `sslmode=disable`.
 
+## MySQL and MariaDB
+
+A dependency called `mysql.<name>` or `mariadb.<name>` works in the same way, with the `version`,
+`image` and `setup` keys. It offers `url`, `host`, `port`, `user`, `password` and `database`, and
+`dsn` in the form of the Go driver. Setup commands get `MYSQL_HOST`, `MYSQL_TCP_PORT` and `MYSQL_PWD`.
+
+Here writes are compared by their statements, so what a trigger or a cascade does is not visible.
+
 ## Other services
 
 Name the services yours calls over HTTP, and effectdiff compares what is sent to them:

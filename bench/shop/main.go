@@ -232,7 +232,7 @@ func charge(ctx context.Context, id string, total float64) error {
 		return err
 	}
 	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode != http.StatusCreated {
+	if res.StatusCode >= http.StatusBadRequest {
 		return fmt.Errorf("payment: %s", res.Status)
 	}
 	return nil

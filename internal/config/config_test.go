@@ -54,7 +54,7 @@ dependencies:
 		t.Fatal(err)
 	}
 	dep := cfg.Dependencies["postgres.main"]
-	if dep.PostgresImage() != "postgres:16" || len(dep.Setup) != 2 || !strings.HasPrefix(dep.Setup[0].Run, "migrate") || dep.Setup[1].SQL != "seed.sql" {
+	if dep.ImageOf("postgres.main") != "postgres:16" || len(dep.Setup) != 2 || !strings.HasPrefix(dep.Setup[0].Run, "migrate") || dep.Setup[1].SQL != "seed.sql" {
 		t.Errorf("dependency = %+v", dep)
 	}
 }

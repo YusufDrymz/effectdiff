@@ -104,7 +104,7 @@ func TestDisplay(t *testing.T) {
 		{"SELECT 'open", "SELECT ?"},
 	}
 	for _, tt := range tests {
-		if got := display(tt.in); got != tt.want {
+		if got := display(postgres, tt.in); got != tt.want {
 			t.Errorf("got  %s\nwant %s", got, tt.want)
 		}
 	}

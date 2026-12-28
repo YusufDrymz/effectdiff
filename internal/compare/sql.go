@@ -56,15 +56,32 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // tokenize splits SQL. Whatever it cannot read ends up as symbols, the result
 // is then less precise but never wrong for equal input.
-func tokenize(s string) []token {
-	out, _ := scan(s)
+func tokenize(d dialect, s string) []token {
+	out, _ := scan(d, s)
 	return out
+}
+
+// dialect is the kind of SQL, where that matters for reading it.
+type dialect int
+
+const (
+	postgres dialect = iota
+	mysql            // and MariaDB
+)
+
+// dialectOf looks at the name of a dependency, "mysql.main".
+func dialectOf(source string) dialect {
+	if strings.HasPrefix(source, "mysql.") || strings.HasPrefix(source, "mariadb.") {
+		return mysql
+	}
+	return postgres
 }
 
 // span is where a token is in the statement.
 type span struct{ from, to int }
 
-func scan(s string) (out []token, spans []span) {
+func scan(d dialect, s string) (out []token, spans []span) {
+	params := 0
 	for i := 0; i < len(s); {
 		from := i
 		c := s[i]
@@ -72,7 +89,7 @@ func scan(s string) (out []token, spans []span) {
 		switch {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v':
 			i++
-		case strings.HasPrefix(rest, "--"):
+		case strings.HasPrefix(rest, "--") || d == mysql && c == '#':
 			if n := strings.IndexByte(rest, '\n'); n >= 0 {
 				i += n
 			} else {
@@ -80,8 +97,16 @@ func scan(s string) (out []token, spans []span) {
 			}
 		case strings.HasPrefix(rest, "/*"):
 			i += comment(rest)
-		case c == '\'':
+		case d == mysql && c == '?':
+			params++
+			out = append(out, token{param, strconv.Itoa(params)})
+			i++
+		case d == mysql && c == '`':
 			value, n := quotedText(rest, false)
+			out = append(out, token{quoted, strings.ToLower(value)})
+			i += n
+		case c == '\'' || d == mysql && c == '"':
+			value, n := quotedText(rest, d == mysql)
 			out = append(out, token{text, value})
 			i += n
 		case (c == 'E' || c == 'e') && len(rest) > 1 && rest[1] == '\'':
@@ -164,12 +189,13 @@ func comment(s string) int {
 
 func quotedText(s string, escapes bool) (value string, n int) {
 	var b strings.Builder
+	quote := s[0]
 	for i := 1; i < len(s); i++ {
 		switch {
-		case s[i] == '\'' && i+1 < len(s) && s[i+1] == '\'':
-			b.WriteByte('\'')
+		case s[i] == quote && i+1 < len(s) && s[i+1] == quote:
+			b.WriteByte(quote)
 			i++
-		case s[i] == '\'':
+		case s[i] == quote:
 			return b.String(), i + 1
 		case escapes && s[i] == '\\' && i+1 < len(s):
 			b.WriteString(s[i : i+2])
@@ -203,8 +229,8 @@ func dollarText(s string) (value string, n int) {
 func isValue(t token) bool { return t.kind == number || t.kind == text || t.kind == param }
 
 // parseSQL finds the shape of a statement.
-func parseSQL(sql string) *shape {
-	tokens := tokenize(sql)
+func parseSQL(d dialect, sql string) *shape {
+	tokens := tokenize(d, sql)
 	for len(tokens) > 0 && tokens[len(tokens)-1] == (token{symbol, ";"}) {
 		tokens = tokens[:len(tokens)-1]
 	}
@@ -320,7 +346,7 @@ func comparedWith(tokens []token, i int) string {
 }
 
 var control = []string{
-	"begin", "start", "commit", "end", "rollback", "abort", "savepoint", "release", "set", "reset", "show",
+	"begin", "start", "commit", "end", "rollback", "abort", "savepoint", "release", "set", "reset", "show", "use",
 	"discard", "deallocate", "prepare", "listen", "unlisten", "lock", "explain", "fetch", "move", "close", "declare",
 }
 
@@ -349,10 +375,15 @@ func (s *shape) classify(tokens []token) {
 		}
 		skip := 0
 		switch t.text {
-		case "insert", "merge": // into
-			skip = 2
-		case "delete": // from
-			skip = 2
+		case "insert", "merge", "replace", "delete": // into, from
+			// "replace" is also a function of MySQL and PostgreSQL.
+			if t.text == "replace" && t.text != first {
+				continue
+			}
+			skip = 1
+			for i+skip < len(tokens) && tokens[i+skip].kind == word && slices.Contains([]string{"into", "from", "ignore", "low_priority", "quick", "delayed", "high_priority"}, tokens[i+skip].text) {
+				skip++
+			}
 		case "update":
 			if i > 0 && tokens[i-1].kind == word && (tokens[i-1].text == "for" || tokens[i-1].text == "do" || tokens[i-1].text == "key") {
 				continue // SELECT ... FOR UPDATE, ON CONFLICT DO UPDATE
