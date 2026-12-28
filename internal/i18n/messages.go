@@ -74,6 +74,8 @@ type DoctorText struct {
 	StopsAt, Answers, StillBusy, BusyAdvice                                                 string
 	Refused                                                                                 Plural
 	RefusedAdvice, NoDatabase, NoDatabaseAdvice                                             string
+	ComposeWithout, ComposePort, ComposePortAdvice                                          string
+	ComposeServices                                                                         Plural
 	Problems                                                                                Plural
 }
 

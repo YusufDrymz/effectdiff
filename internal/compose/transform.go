@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -175,7 +176,8 @@ func (t *transform) topLevel() {
 }
 
 // nameBuilds gives built images a name of this run, so that the user's images
-// are not overwritten and both versions share one build.
+// are not overwritten. Copies with the same instructions and directory share one
+// build, base and head have checkouts of their own.
 func (t *transform) nameBuilds() {
 	services := object(t.model["services"])
 	renamed := map[string]string{}
@@ -185,7 +187,8 @@ func (t *transform) nameBuilds() {
 		if build == nil {
 			continue
 		}
-		image := "effectdiff-" + t.runID + "-build-" + strings.ToLower(name)
+		what, _ := json.Marshal(build) // came from JSON
+		image := fmt.Sprintf("effectdiff-%s-build-%s-%.4x", t.runID, strings.ToLower(name), sha256.Sum256(what))
 		if old := str(svc["image"]); old != "" {
 			renamed[old] = image
 		}

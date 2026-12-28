@@ -74,8 +74,8 @@ const copyModel = `{
       ]
     },
     "cache": {"image": "redis:7", "restart": "no", "pull_policy": "missing", "labels": {"effectdiff.run": "r1"}, "networks": {"default": null}},
-    "worker": {"build": {"context": "/x", "labels": {"effectdiff.run": "r1"}}, "image": "effectdiff-r1-build-worker", "pull_policy": "never", "restart": "no", "labels": {"effectdiff.run": "r1"}},
-    "cron": {"image": "effectdiff-r1-build-worker", "pull_policy": "never", "restart": "no", "labels": {"effectdiff.run": "r1"}}
+    "worker": {"build": {"context": "/x", "labels": {"effectdiff.run": "r1"}}, "image": "effectdiff-r1-build-worker-fa4682e3", "pull_policy": "never", "restart": "no", "labels": {"effectdiff.run": "r1"}},
+    "cron": {"image": "effectdiff-r1-build-worker-fa4682e3", "pull_policy": "never", "restart": "no", "labels": {"effectdiff.run": "r1"}}
   },
   "networks": {"default": {"labels": {"effectdiff.run": "r1"}}, "front": {"labels": {"effectdiff.run": "r1"}}, "outside": {"labels": {"effectdiff.run": "r1"}}},
   "volumes": {"data": {"labels": {"effectdiff.run": "r1"}}},
@@ -175,5 +175,16 @@ func TestSupported(t *testing.T) {
 		if err := supported(version); (err == nil) != ok {
 			t.Errorf("supported(%q) = %v", version, err)
 		}
+	}
+}
+
+func TestBuildsOfAnotherCheckout(t *testing.T) {
+	image := func(dir string) string {
+		tr := &transform{runID: "r1", model: parse(t, `{"services": {"worker": {"build": {"context": "`+dir+`"}}}}`)}
+		tr.nameBuilds()
+		return str(object(object(tr.model["services"])["worker"])["image"])
+	}
+	if base, again := image("/base"), image("/base"); base != again || base == image("/head") {
+		t.Errorf("base has %s, head has %s", image("/base"), image("/head"))
 	}
 }

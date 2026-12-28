@@ -17,6 +17,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/compose"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/database"
+	"github.com/YusufDrymz/effectdiff/internal/i18n"
 )
 
 // startCompose gives this version its own copy of the compose environment, from
@@ -57,7 +58,7 @@ func (v *version) warnOnce(text string) {
 		composeWarnings.seen = map[string]bool{}
 	}
 	composeWarnings.seen[key] = true
-	_, _ = fmt.Fprintf(v.stderr, "warning: %s\n", text)
+	_, _ = fmt.Fprintln(v.stderr, i18n.F(i18n.T().Common.Warning, "text", text))
 }
 
 // statementsOnly hides that a server is PostgreSQL, so its rows are not watched.
@@ -188,37 +189,37 @@ func (c *checkup) compose(ctx context.Context, dir string, cfg *config.Config) b
 		c.fail(err, "compose")
 		return false
 	}
+	t := i18n.T().Doctor
 	before := c.problems
 	for _, key := range slices.Sorted(maps.Keys(cfg.Dependencies)) {
 		if name := cfg.Dependencies[key].Compose; name != "" {
 			if _, ok := p.Service(name); !ok {
-				c.fail(errors.New(noService(p, name)), "compose: %s", key)
+				c.fail(errors.New(noService(p, name)), "compose: "+key)
 			}
 		}
 	}
 	// Ports of the images are only known once they are pulled.
 	for _, ref := range cfg.ComposeRefs() {
 		if _, ok := p.Service(ref.Service); !ok {
-			c.fail(errors.New(noService(p, ref.Service)), "compose: {{ %s }}", ref.Name())
+			c.fail(errors.New(noService(p, ref.Service)), "compose: {{ "+ref.Name()+" }}")
 		} else if slices.Contains(cfg.Compose.Without, ref.Service) {
-			c.fail(errors.New(`"compose.without" leaves it out`), "compose: {{ %s }}", ref.Name())
+			c.fail(errors.New(`"compose.without" leaves it out`), "compose: {{ "+ref.Name()+" }}")
 		}
 	}
 	for _, name := range cfg.Compose.Without {
 		if _, ok := p.Service(name); !ok {
-			c.warn("", "compose: %s, so \"without\" cannot leave it out", noService(p, name))
+			c.warn("", i18n.F(t.ComposeWithout, "problem", noService(p, name)))
 		}
 	}
 	for _, s := range p.Services() {
 		if cfg.Service.Port != 0 && !slices.Contains(cfg.Compose.Without, s.Name) && listensOn(s, cfg.Service.Port) {
-			c.warn(`If it is the service you are testing, add it to "compose.without", or each copy runs the old one next to it.`,
-				"compose: service %s uses port %d, the same as service.port", s.Name, cfg.Service.Port)
+			c.warn(t.ComposePortAdvice, i18n.F(t.ComposePort, "name", s.Name, "port", strconv.Itoa(cfg.Service.Port)))
 		}
 	}
 	if c.problems > before {
 		return false
 	}
-	c.ok("compose: %d services", len(p.Services()))
+	c.ok(i18n.T().N(t.ComposeServices, len(p.Services())))
 	return true
 }
 
