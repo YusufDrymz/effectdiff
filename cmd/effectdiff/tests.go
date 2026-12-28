@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -86,7 +87,7 @@ func (c *comparison) judgeTests(r *report, bases, heads []compare.Run) error {
 	case failedBase == 0 && failedHead == len(heads):
 		f := finding.Finding{
 			Kind: finding.Tests, Severity: finding.Tests.Severity(), Scenario: "tests", Request: c.tests.line, Count: 1,
-			Base: "passes", Head: strings.TrimSpace(headErr.Error()),
+			Base: "passes", Head: c.exitStatus(headErr),
 		}
 		f.Sign(true)
 		r.Findings = append([]finding.Finding{f}, r.Findings...)
@@ -94,6 +95,17 @@ func (c *comparison) judgeTests(r *report, bases, heads []compare.Run) error {
 		r.Warnings = append(r.Warnings, "the test command does not always end the same way: "+firstLine(errors.Join(baseErr, headErr)))
 	}
 	return nil
+}
+
+// exitStatus is what a report may say about a failed test command. What the
+// command printed can hold secrets and only goes to the terminal or CI log.
+func (c *comparison) exitStatus(err error) string {
+	var failed *runtime.LogError
+	if !errors.As(err, &failed) {
+		return strings.TrimSpace(err.Error())
+	}
+	_, _ = fmt.Fprintln(c.stderr, strings.TrimSpace(failed.Error()))
+	return failed.Msg
 }
 
 func detail(err error) string {

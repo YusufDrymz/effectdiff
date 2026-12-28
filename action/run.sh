@@ -95,6 +95,8 @@ compare() {
 	local state out suffix args=() base=()
 	state=$(dirname "$config")/.effectdiff
 	suffix=${key:+-$key}
+	# A link in the repository would lead the removal below somewhere else.
+	[[ ! -L $state ]] || fail "$state is a symbolic link, effectdiff does not write through links"
 	out=$temp/effectdiff$suffix
 	rm -rf "$out"
 	mkdir -p "$out/report" "$out/comment"

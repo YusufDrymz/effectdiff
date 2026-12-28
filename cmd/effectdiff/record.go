@@ -19,6 +19,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/cleanup"
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/driver"
+	"github.com/YusufDrymz/effectdiff/internal/finding"
 	"github.com/YusufDrymz/effectdiff/internal/i18n"
 	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/project"
@@ -253,7 +254,17 @@ func scenarioFile(configFile, name string, force bool) (string, error) {
 	if slug == "" {
 		return "", errors.New(i18n.F(i18n.T().Record.BadName, "name", fmt.Sprintf("%q", name)))
 	}
-	path := filepath.Join(filepath.Dir(configFile), project.ScenarioDir, slug+".yaml")
+	dir := filepath.Join(filepath.Dir(configFile), project.ScenarioDir)
+	path := filepath.Join(dir, slug+".yaml")
+	for _, p := range []string{dir, path} {
+		if err := noLink(p); err != nil {
+			return "", err
+		}
+	}
+	// Before anything runs: secrets of the recording go there.
+	if err := stateOf(configFile).check(); err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(path); err == nil && !force {
 		return "", errors.New(i18n.F(i18n.T().Record.ScenarioExists, "file", path))
 	}
@@ -264,7 +275,11 @@ func saveScenario(configFile, path string, r *record.Recording, stdout io.Writer
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, r.Scenario, 0o644); err != nil {
+	// Again: a recorded service had time to put a link there.
+	if err := noLink(filepath.Dir(path)); err != nil {
+		return err
+	}
+	if err := finding.WriteFile(path, r.Scenario, 0o644); err != nil {
 		return err
 	}
 	st := stateOf(configFile)

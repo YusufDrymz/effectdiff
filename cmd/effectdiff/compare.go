@@ -114,7 +114,7 @@ func (o runOptions) compare(ctx context.Context, cache *baseCache, stderr io.Wri
 		c := comparison{reg: reg, runID: runID, workDir: workDir, cfg: cfg, scenarios: scenarios, stderr: stderr, failures: map[time.Time]error{}}
 		if o.command != nil {
 			c.tests = &testRun{line: commandLine(o.command)}
-		} else if cache != nil && !live(cfg) {
+		} else if cache != nil && reusable(cfg) {
 			c.cache, c.configFile = cache, o.file
 		}
 		defer c.close()

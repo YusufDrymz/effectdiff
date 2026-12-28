@@ -48,7 +48,11 @@ func runTrace(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		if err := trace(ctx, reg, cfg, runID, opts, scenarios, shared, stdout, stderr); err != nil || !*record {
 			return err
 		}
-		if err := errors.Join(stateOf(*file).prepare(), shared.store.Save()); err != nil {
+		// In this order: the recordings are not written when the directory is refused.
+		if err := stateOf(*file).prepare(); err != nil {
+			return err
+		}
+		if err := shared.store.Save(); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(stderr, i18n.F(i18n.T().Trace.Recorded, "dir", stateOf(*file).recordings()))

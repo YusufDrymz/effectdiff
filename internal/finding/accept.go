@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -41,7 +42,33 @@ func SaveAccepted(path string, all []Accepted) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append([]byte(acceptedHeader), data...), 0o644)
+	return WriteFile(path, append([]byte(acceptedHeader), data...), 0o644)
+}
+
+// WriteFile replaces path in one step, so that a reader never sees half of it
+// and an interrupted write leaves the old content. A link at path is replaced,
+// not followed.
+func WriteFile(path string, data []byte, perm os.FileMode) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), ".write-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 // Accept removes the intended differences from found. unused are entries that

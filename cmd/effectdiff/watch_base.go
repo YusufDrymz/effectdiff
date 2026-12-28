@@ -80,6 +80,10 @@ func live(cfg *config.Config) bool {
 	return false
 }
 
+// reusable reports whether runs of base may count again. Compose files can read
+// from outside the checkout, which the key of the cache does not see.
+func reusable(cfg *config.Config) bool { return !live(cfg) && len(cfg.Compose.File) == 0 }
+
 // openCache turns the cache off when an input cannot be read, comparing with
 // runs that may be out of date could hide a difference.
 func (c *comparison) openCache(commit string) {

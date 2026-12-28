@@ -56,6 +56,9 @@ func (s state) accepted() string { return filepath.Join(string(s), "accepted.yam
 // secrets are values of {{ env.NAME }} that a recording left out of the scenario.
 // The file is not committed.
 func (s state) secrets() (map[string]string, error) {
+	if err := s.check(); err != nil {
+		return nil, err
+	}
 	data, err := os.ReadFile(s.secretsFile())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -94,10 +97,13 @@ func (s state) addSecrets(more map[string]string) error {
 	if err := s.prepare(); err != nil {
 		return err
 	}
-	return os.WriteFile(s.secretsFile(), data, 0o600)
+	return finding.WriteFile(s.secretsFile(), data, 0o600)
 }
 
 func (s state) prepare() error {
+	if err := s.check(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(string(s), 0o755); err != nil {
 		return err
 	}
@@ -118,14 +124,14 @@ func (s state) save(r *report) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(string(s), "last.json"), data, 0o600); err != nil {
+	if err := finding.WriteFile(filepath.Join(string(s), "last.json"), data, 0o600); err != nil {
 		return err
 	}
 	page, err := htmlreport.Render(r)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(s.page(), page, 0o600)
+	return finding.WriteFile(s.page(), page, 0o600)
 }
 
 func (s state) page() string { return filepath.Join(string(s), "report.html") }
