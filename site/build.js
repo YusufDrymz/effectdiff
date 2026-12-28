@@ -115,7 +115,7 @@ ${languages.flatMap((lang) => slugs.map((slug) => `<url><loc>${site}${path(lang,
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const site = (process.env.SITE_URL || 'https://yusufdrymz.github.io/effectdiff').replace(/\/*$/, '/')
+  const site = (process.env.SITE_URL || 'https://effectdiff.yusufdariyemez.com').replace(/\/*$/, '/')
   build(site, join(here, 'dist'))
   console.log(`built ${site} into site/dist`)
 }

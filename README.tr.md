@@ -96,6 +96,8 @@ gRPC, WebSocket ve mesaj kuyruklarını anlamaz. MySQL'de trigger'ların yaptı�
 
 ## Belgeler
 
+Web sitesi: [effectdiff.yusufdariyemez.com/tr](https://effectdiff.yusufdariyemez.com/tr/).
+
 - [Karşılaştırma nasıl çalışır](docs/tr/comparing.md), önem dereceleri, canlı sayfa ve `--watch`
 - [Senaryolar](docs/tr/scenarios.md)
 - [Veritabanları ve diğer servisler](docs/tr/databases.md)

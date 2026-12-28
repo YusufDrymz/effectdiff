@@ -101,6 +101,8 @@ It does not understand gRPC, WebSocket and message queues, and it cannot see wha
 
 ## Documentation
 
+Also at [effectdiff.yusufdariyemez.com](https://effectdiff.yusufdariyemez.com/).
+
 - [How the comparison works](docs/comparing.md), severities, the live page and `--watch`
 - [Scenarios](docs/scenarios.md)
 - [Databases and other services](docs/databases.md)
