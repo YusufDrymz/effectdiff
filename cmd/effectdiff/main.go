@@ -38,6 +38,7 @@ Commands:
   import    write a scenario from a HAR or OpenAPI file
   show      explain a finding of the last run
   accept    mark a finding as intended
+  report    write the last result for CI
   trace     run the scenarios and show what every request does
   up        start the base and the head version side by side
   version   print the version
@@ -81,6 +82,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = runShow(args[1:], stdout, stderr)
 	case "accept":
 		err = runAccept(args[1:], stdout, stderr)
+	case "report":
+		err = runReport(args[1:], stdout, stderr)
 	case "trace":
 		err = runTrace(ctx, args[1:], stdout, stderr)
 	case "up":
