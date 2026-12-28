@@ -16,18 +16,6 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/finding"
 )
 
-// noise is what differs between two runs of base, by path. Elements of a list
-// share a path.
-type noise struct {
-	value    map[string]bool // the value changes, type and presence still count
-	presence map[string]bool // not always there, or of another type
-	order    map[string]bool // elements come in any order
-	// random values that are not references to a known record
-	random map[string]bool
-	// chance is set when something meaningful is random, not just a token
-	chance bool
-}
-
 // compareResponse reports whether the response of base depends on chance.
 func compareResponse(base, again, head driver.Response, learn, judge *pair, out *collector) (chance bool) {
 	if base.Err != nil || again.Err != nil {
@@ -96,50 +84,6 @@ func firstDifference(a, b string) (x, y string) {
 		}
 	}
 	return x, y
-}
-
-func (n *noise) learn(p *pair, path, name string, x, y any) {
-	if typeOf(x) != typeOf(y) {
-		n.presence[path] = true
-		return
-	}
-	switch x := x.(type) {
-	case map[string]any:
-		y := y.(map[string]any)
-		for key, v := range x {
-			if w, ok := y[key]; ok {
-				n.learn(p, path+"."+key, key, v, w)
-			} else {
-				n.presence[path+"."+key] = true
-			}
-		}
-		for key := range y {
-			if _, ok := x[key]; !ok {
-				n.presence[path+"."+key] = true
-			}
-		}
-	case []any:
-		y := y.([]any)
-		if len(x) != len(y) {
-			n.presence[path+"[]"] = true
-		}
-		d := &jsonDiff{p, n, nil}
-		pairs, restX, restY := d.elements(path+"[]", name, x, y)
-		if len(restX) == 0 && len(restY) == 0 && !slices.IsSorted(pairs) {
-			n.order[path] = true
-			return
-		}
-		for i := range min(len(x), len(y)) {
-			n.learn(p, path+"[]", name, x[i], y[i])
-		}
-	default:
-		if s, t := leaf(x), leaf(y); !p.same(name, s, t) {
-			n.value[path], n.random[path] = true, true
-			n.chance = n.chance || !isNonce(s)
-		} else if s != t && p.ids[s][t] {
-			n.value[path] = true
-		}
-	}
 }
 
 type jsonDiff struct {
