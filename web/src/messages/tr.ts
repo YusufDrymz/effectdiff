@@ -14,7 +14,7 @@ export const tr: Messages = {
   base: 'base',
   head: 'head',
   language: 'Dil',
-  severity: { breaking: 'Breaking', warning: 'Uyarı', info: 'Zararsız' },
+  severity: { breaking: 'Kırıcı', warning: 'Dikkat', info: 'Zararsız' },
   request: (step) => `istek ${step}`,
   more: (count) => `${num(count)} tane daha`,
   copyAccept: 'kabul komutunu kopyala',

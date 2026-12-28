@@ -75,6 +75,41 @@ head      290µs  SELECT array_agg(sku ORDER BY id) FROM items WHERE order_id = 
 The proxy does not encrypt, so a client that insists on TLS (`sslmode=require`) cannot
 connect. The provided URL has `sslmode=disable`.
 
+## Other services
+
+Name the services yours calls over HTTP, and effectdiff compares what is sent to them:
+
+```yaml
+service:
+  env:
+    PAYMENTS_URL: "{{ http.payments.url }}"
+
+dependencies:
+  http.payments:
+    upstream: https://api.payments.example
+  http.mail:
+    stubs:
+      - request: POST /messages
+        status: 202
+        body: { queued: true }
+```
+
+`effectdiff trace --record` sends the scenarios once, calls the real services and keeps their
+answers in `.effectdiff/recordings/`. Commit that directory. From then on both versions get the
+recorded answers, and nothing leaves your machine. Headers, parameters and fields that look like
+secrets are replaced before anything is written, but look through a recording before you commit it.
+
+| `mode` | What answers |
+|---|---|
+| `recorded` | The recording. The default. A call that is not in it gets status 502 and is reported |
+| `stub` | The answers in the config |
+| `live` | The real service, several times per run and with all consequences. Only for sandboxes |
+
+As soon as there is one such dependency, the service also gets the proxy variables
+(`HTTPS_PROXY` and so on) and a certificate made for this run, so that calls to fixed addresses are
+seen too. How well that works depends on the language. Go on macOS does not accept the certificate,
+and Node.js reads the variables from version 22.21. The address in `{{ http.<name>.url }}` always works.
+
 ## Comparing
 
 `effectdiff run` sends the same [scenarios](#scenarios) to both versions. The base version is
@@ -94,13 +129,15 @@ comparison itself failed. `--json` prints the result for other programs.
 | Severity | Examples |
 |---|---|
 | breaking | Another status, a field that is gone, null or of another type, a lost write, a reference to another record |
-| warning | Another value, a new write, one query per row (N+1), a failing statement |
+| warning | Another value, a new write, one query per row (N+1), a failing statement, a call to another service that is missing, repeated or different |
 | info | A new field, other SQL with the same effect, another order. Does not affect the exit code |
 
 How it avoids false alarms, without guessing:
 
 - The base version runs twice, each time with fresh test data. What differs between those
   two runs is random, so only its type and presence are compared.
+- Writes are compared by the rows that change in the database, not by the text of the statements.
+  Rows written by a trigger or a cascade count, and another statement with the same effect does not.
 - Ids that the database or the service generates are matched between the versions. Order 4
   may become order 5, as long as everything that referred to 4 now refers to 5.
 - Times are compared relative to the request or to the creation of the test data.
