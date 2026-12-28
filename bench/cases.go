@@ -83,6 +83,15 @@ func (s *shop) order(`, 9, finding.Repeated, ""},
 	{"another order is charged", `"order_id": id, "amount"`, `"order_id": "00000000-0000-4000-8000-000000000001", "amount"`, 7, finding.Identity, ""},
 	{"charge can be repeated", `	req.Header.Set("Idempotency-Key", id)
 `, "", 7, finding.CallValue, ""},
+	{"price is rounded", "price::float8, stock", "round(price)::float8, stock", 1, finding.Value, ""},
+	{"error has another text", `"error": "not found"`, `"error": "no such order"`, 13, finding.Value, ""},
+	{"note is cut", "SET note = $1 WHERE", "SET note = left($1, 5) WHERE", 10, finding.WriteValue, ""},
+	{"other customer's orders are gone", "WHERE NOT o.cancelled ORDER", "WHERE NOT o.cancelled AND o.customer <> 'seed' ORDER", 9, finding.ListLength, ""},
+	{"currency is wrong", `"currency": "EUR"`, `"currency": "USD"`, 7, finding.CallValue, ""},
+	{"payment goes to another path", `"/charges"`, `"/charge"`, 7, finding.CallLost, ""},
+	{"json is sent as text", `req.Header.Set("Content-Type", "application/json")`, `req.Header.Set("Content-Type", "text/plain")`, 7, finding.CallValue, ""},
+	{"answer is no json type any more", `w.Header().Set("Content-Type", "application/json")`, `w.Header().Set("Content-Type", "text/plain")`, 1, finding.Header, ""},
+	{"items have the wrong quantity", `VALUES ($1, $2, $3)", id, i.Product, i.Qty)`, `VALUES ($1, $2, $3)", id, i.Product, 1)`, 7, finding.WriteValue, ""},
 	{"broken random pick", "ORDER BY random() LIMIT 2", "ORDER BY random() LIMIT 0", 3, finding.ListLength, ""},
 }
 
@@ -133,4 +142,11 @@ var refactorings = []change{
 		return
 	}
 	_, err := s.db.Exec(r.Context(), "UPDATE orders`},
+	{name: "orders are deleted by a function", old: `"DELETE FROM orders WHERE id = $1"`, new: `"WITH gone AS (DELETE FROM orders WHERE id = $1 RETURNING id) SELECT count(*) FROM gone"`},
+	{name: "note is written with a returning clause", old: "UPDATE orders SET note = $1 WHERE id = $2", new: "UPDATE orders SET note = $1 WHERE id = $2 RETURNING id"},
+	{name: "list is built with an index", old: "	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[product])\n	if check(w, err) {\n		w.Header().Set(\"Cache-Control\"", new: "	list := []product{}\n	for rows.Next() {\n		var p product\n		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.Price, &p.Stock, &p.CreatedAt); !check(w, err) {\n			return\n		}\n		list = append(list, p)\n	}\n	if check(w, rows.Err()) {\n		w.Header().Set(\"Cache-Control\""},
+	{name: "charge has its own client", old: "http.DefaultClient.Do(req)", new: "(&http.Client{Timeout: 5 * time.Second}).Do(req)"},
+	{name: "token is longer", old: "token := rand.Text()", new: "token := rand.Text() + rand.Text()"},
+	{name: "audit log names its columns another way", old: "INSERT INTO audit (order_id, action) VALUES ($1, $2)", new: "INSERT INTO audit (action, order_id) SELECT $2::text, $1::uuid"},
+	{name: "stock index", old: "INSERT INTO products (name", new: "CREATE INDEX ON products (stock);\nINSERT INTO products (name", file: "schema.sql"},
 }
