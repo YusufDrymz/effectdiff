@@ -1,0 +1,36 @@
+service:
+  dockerfile: Dockerfile
+  port: 8080
+  ready: /healthz
+  env:
+    DATABASE_URL: "{{ postgres.main.url }}"
+    REDIS_URL: "{{ redis.main.url }}"
+    PAYMENTS_URL: "{{ http.payments.url }}"
+    # A fixed address, seen through the proxy variables.
+    EVENTS_URL: https://events.example.test
+    # Without this the calls to PAYMENTS_URL go through the proxy variables and
+    # find no answer, see docs/compatibility.md.
+    NO_PROXY: localhost,127.0.0.1,host.docker.internal
+    no_proxy: localhost,127.0.0.1,host.docker.internal
+
+dependencies:
+  postgres.main:
+    version: 17.12-alpine
+    setup:
+      - sql: schema.sql
+  redis.main:
+    version: 8.6.10-alpine
+  http.payments:
+    stubs:
+      - request: POST /charges
+        status: 201
+        body: { status: paid }
+  http.events:
+    upstream: https://events.example.test
+    stubs:
+      - request: POST /events
+        status: 202
+        body: { queued: true }
+
+scenarios:
+  - scenarios/*.yaml

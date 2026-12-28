@@ -1,0 +1,15 @@
+name: orders
+steps:
+  - request: POST /orders
+    body: { sku: SKU-A, quantity: 7 }
+    save: { order: $.id }
+
+  - request: GET /orders/{{ order }}
+
+  - request: GET /orders/{{ order }}
+
+  - request: GET /orders
+
+  - request: DELETE /orders/{{ order }}
+
+  - request: GET /orders/{{ order }}
