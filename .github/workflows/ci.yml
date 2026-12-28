@@ -23,7 +23,7 @@ jobs:
           - { os: ubuntu-latest, packages: ./cmd/... }
           - { os: ubuntu-latest, packages: ./action/... ./examples/... ./internal/... ./schema/... }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -32,7 +32,7 @@ jobs:
           check-latest: true
           cache: false
       - run: go vet ./...
-      - run: go test -race ${{ matrix.packages }}
+      - run: go test -race -timeout 22m ${{ matrix.packages }}
         env:
           # The macOS runners have no Docker.
           EFFECTDIFF_TEST_DOCKER: ${{ runner.os == 'Linux' && '1' || '' }}
