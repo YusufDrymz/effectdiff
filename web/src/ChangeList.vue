@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import FromTo from './FromTo.vue'
+import Says from './Says.vue'
 import SeverityMark from './SeverityMark.vue'
-import { messages as m } from './messages'
+import { m } from './i18n'
 import type { Change } from './model'
 import { phrase } from './phrase'
 import type { Finding } from './result'
@@ -24,10 +25,10 @@ const list = props.changes.map((change) => ({
       @keydown.enter.self="places[0] && $emit('show', places[0].id)">
       <SeverityMark :severity="change.severity" />
       <div>
-        <b v-if="says.subject">{{ says.subject }}</b> {{ says.text }}
+        <Says :says="says" />
         <code v-if="says.detail" class="detail">{{ says.detail }}</code>
         <p class="places">
-          <a v-for="p in places" :key="p.id" :href="`#${p.id}`" :title="p.step.request" @click.prevent="$emit('show', p.id)">{{ m.request(p.step.step, several ? p.step.scenario : undefined) }}</a>
+          <a v-for="p in places" :key="p.id" :href="`#${p.id}`" :title="p.step.request" @click.prevent="$emit('show', p.id)">{{ several ? `${p.step.scenario} ${p.step.step}` : m.request(p.step.step) }}</a>
           <span v-if="more">{{ m.more(more) }}</span>
           <button type="button" class="quiet-button" @click="$emit('accept', change.findings)">{{ m.copyAccept }}</button>
         </p>

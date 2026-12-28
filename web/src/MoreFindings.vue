@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import FromTo from './FromTo.vue'
-import { messages as m } from './messages'
+import Says from './Says.vue'
+import { m } from './i18n'
 import { phrase } from './phrase'
 import type { Result } from './result'
 
 const props = defineProps<{ result: Result }>()
 const sections = [
-  { title: m.acceptedTitle(props.result.accepted.length), list: props.result.accepted },
+  { title: m.accepted(props.result.accepted.length), list: props.result.accepted },
   { title: m.unstableTitle(props.result.unstable.length), list: props.result.unstable },
 ].map((s) => ({ ...s, list: s.list.map((f) => ({ request: f.request, says: phrase(f) })) }))
 </script>
@@ -19,7 +20,7 @@ const sections = [
         <ul>
           <li v-for="(f, i) in s.list" :key="i">
             <code>{{ f.request }}</code>
-            <span><b v-if="f.says.subject">{{ f.says.subject }}</b> {{ f.says.text }}</span>
+            <Says :says="f.says" />
             <FromTo :says="f.says" />
           </li>
         </ul>

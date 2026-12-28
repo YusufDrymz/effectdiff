@@ -5,11 +5,12 @@ import MoreFindings from './MoreFindings.vue'
 import QuietRequests from './QuietRequests.vue'
 import RequestStep from './RequestStep.vue'
 import { goTo, useKeyboard } from './keyboard'
-import { messages as m } from './messages'
+import { m, names, type Language } from './i18n'
 import { blocks, build, matches } from './model'
 import type { Finding, Result } from './result'
 
-const props = defineProps<{ result: Result }>()
+const props = defineProps<{ result: Result; language: Language }>()
+defineEmits<{ language: [to: Language] }>()
 const model = build(props.result)
 const search = ref('')
 const searchBox = ref<HTMLInputElement>()
@@ -50,6 +51,15 @@ async function accept(findings: Finding[]) {
   toast.value = { text, command }
 }
 
+const keys = [
+  ['j', m.keyList.next],
+  ['k', m.keyList.previous],
+  ['Enter', m.keyList.enter],
+  ['a', m.keyList.accept],
+  ['/', m.keyList.search],
+  ['?', m.keyList.help],
+] as const
+
 useKeyboard({
   search: () => searchBox.value?.focus(),
   help: () => help.value?.showModal(),
@@ -68,6 +78,10 @@ useKeyboard({
       <p class="versions">
         <span><i class="line old" />{{ m.base }} <b>{{ result.base.slice(0, 10) }}</b></span>
         <span><i class="line new" />{{ m.head }} <b>{{ result.head }}</b></span>
+        <select class="language" :aria-label="m.language" :value="language"
+          @change="$emit('language', ($event.target as HTMLSelectElement).value as Language)">
+          <option v-for="[tag, name] in names" :key="tag" :value="tag" :lang="tag">{{ name }}</option>
+        </select>
       </p>
     </header>
 
@@ -79,7 +93,7 @@ useKeyboard({
     </section>
 
     <div v-if="model.requests.length > 1" class="tools">
-      <input ref="searchBox" v-model="search" type="search" :aria-label="m.search" :placeholder="`${m.search}: ${m.searchHint}`" />
+      <input ref="searchBox" v-model="search" type="search" :aria-label="m.search" :placeholder="m.searchPlaceholder" />
       <button type="button" class="quiet-button" @click="help?.showModal()"><kbd>?</kbd> {{ m.keys }}</button>
     </div>
 
@@ -105,7 +119,7 @@ useKeyboard({
   <dialog ref="help" :aria-label="m.keys" @click.self="help?.close()">
     <form method="dialog">
       <dl>
-        <template v-for="[key, text] in m.keyList" :key="key">
+        <template v-for="[key, text] in keys" :key="key">
           <dt><kbd>{{ key }}</kbd></dt>
           <dd>{{ text }}</dd>
         </template>

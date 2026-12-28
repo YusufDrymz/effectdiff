@@ -46,6 +46,7 @@ export interface Accepted {
 export interface Result {
   base: string
   head: string
+  lang?: string // the language the run was asked to report in
   scenarios: number
   requests: number
   findings: Finding[]

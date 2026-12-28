@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import FromTo from './FromTo.vue'
+import Says from './Says.vue'
 import SeverityMark from './SeverityMark.vue'
 import StatementRow from './StatementRow.vue'
-import { messages as m } from './messages'
+import { m } from './i18n'
 import { rowBlocks, type Request } from './model'
 import { isResponse, phrase } from './phrase'
 
@@ -41,7 +42,7 @@ function toggle() {
       <li v-for="s in says" :key="s.f.id">
         <SeverityMark :severity="s.f.severity" />
         <p>
-          <span><b v-if="s.says.subject">{{ s.says.subject }}</b> {{ s.says.text }}</span>
+          <Says :says="s.says" />
           <FromTo :says="s.says" />
           <span v-if="s.f.count > 1" class="count">{{ m.times(s.f.count) }}</span>
         </p>
@@ -52,7 +53,7 @@ function toggle() {
         <li v-if="g === 1" class="event response" :class="{ differs: otherResponse }">
           <span class="mark" :class="otherResponse ? 'values' : 'same'" aria-hidden="true"><i class="old" /><i class="new" /></span>
           <span>{{ m.response }}</span>
-          <FromTo v-if="otherStatus" :says="{ text: '', from: step.base, to: step.head || m.notReached }" />
+          <FromTo v-if="otherStatus" :says="{ parts: [], from: step.base, to: step.head || m.notReached }" />
           <span v-else>{{ step.base }}</span>
           <span v-if="!otherStatus && otherResponse">{{ m.bodyDiffers }}</span>
         </li>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { messages as m } from './messages'
+import { m } from './i18n'
 import { isSame } from './model'
 import type { Row } from './result'
 

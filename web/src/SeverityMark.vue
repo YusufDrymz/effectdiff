@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { messages as m } from './messages'
+import { m } from './i18n'
 import type { Severity } from './result'
 
 defineProps<{ severity: Severity }>()

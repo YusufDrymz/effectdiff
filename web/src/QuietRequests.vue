@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { messages as m } from './messages'
+import { m } from './i18n'
 import type { Request } from './model'
 
 defineProps<{ requests: Request[]; folded: boolean }>()
@@ -21,7 +21,7 @@ const status = (q: Request) => (q.step.base === q.step.head ? q.step.base : `${q
     <div v-for="q in requests" :id="q.id" :key="q.id" class="quiet">
       <span class="number" aria-hidden="true">{{ q.step.step }}</span>
       <h3>{{ q.step.request }}</h3>
-      <span>{{ note(q) }}, {{ status(q) }}</span>
+      <span>{{ m.quietNote(note(q), status(q)) }}</span>
     </div>
     <div v-if="folded" class="quiet end">
       <button type="button" class="unfold" @click="open = false">{{ m.fold }}</button>

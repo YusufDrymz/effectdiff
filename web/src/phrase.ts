@@ -1,9 +1,13 @@
-import { messages } from './messages'
+import { m } from './i18n'
 import type { Finding } from './result'
 
-export interface Phrase {
-  subject?: string
+export interface Part {
   text: string
+  subject?: boolean // set in bold
+}
+
+export interface Phrase {
+  parts: Part[] // the sentence, in the order of its language
   from?: string
   to?: string
   detail?: string // a statement or an error
@@ -18,38 +22,45 @@ const verb = (sql?: string) => sql?.match(/^\w+/)?.[0].toUpperCase()
 
 const name = (path?: string) => path?.match(/\w+/g)?.at(-1)
 
+// The sentence of a template, with the subject in the place the language wants it.
+function fill(template: string, subject = ''): Part[] {
+  return template
+    .split(/(\{subject\})/)
+    .map((text) => (text === '{subject}' ? { text: subject, subject: true } : { text }))
+    .filter((part) => part.text)
+}
+
 // phrase explains a finding. several stands for a change with many places, which
 // is then named after the field alone.
 export function phrase(f: Finding, several = false): Phrase {
-  const text = messages.kinds[f.kind] ?? f.kind
-  const out: Phrase = { text, from: shortIDs(unquoted(f.base)), to: shortIDs(unquoted(f.head)) }
+  const kinds: Record<string, string> = m.kinds
+  const placed: Record<string, string> = m.placed
+  let template = kinds[f.kind] ?? f.kind
+  let subject = f.subject
   if (inResponse.includes(f.kind) || inDatabase.includes(f.kind)) {
-    out.subject = (several && name(f.subject)) || f.subject
-    if (f.subject === '$') out.subject = messages.whole
-    if (!several && f.subject !== '$') out.text += ` ${inResponse.includes(f.kind) ? messages.inResponse : messages.inDatabase}`
+    subject = (several && name(f.subject)) || f.subject
+    if (f.subject === '$') subject = m.whole
+    else if (!several) template = placed[f.kind] ?? template
   }
+  const parts = fill(template, subject)
+  const out: Phrase = { parts, from: shortIDs(unquoted(f.base)), to: shortIDs(unquoted(f.head)) }
   switch (f.kind) {
     case 'field_type':
       return { ...out, from: f.base, to: f.head } // the quotes make the difference
-    case 'header_missing':
-    case 'header_new':
-    case 'header':
-    case 'write_rows':
-      return { ...out, subject: f.subject }
     case 'write_lost':
     case 'write_new':
     case 'write_changed': {
       const [from, to] = [verb(f.base), verb(f.head)]
-      return from === to ? { subject: f.subject, text } : { subject: f.subject, text, from, to }
+      return from === to ? { parts } : { parts, from, to }
     }
     case 'repeated_query':
-      return { text, from: messages.timesLong(f.base ?? '0'), to: messages.timesLong(f.head ?? ''), detail: f.subject }
+      return { parts, from: m.timesLong(Number(f.base ?? 0)), to: m.timesLong(Number(f.head ?? 0)), detail: f.subject }
     case 'query_error':
-      return { text, detail: `${f.head ?? ''}: ${f.subject ?? ''}` }
+      return { parts, detail: `${f.head ?? ''}: ${f.subject ?? ''}` }
     case 'tests':
-      return { text, detail: `${f.request}\n${f.head ?? ''}` }
+      return { parts, detail: `${f.request}\n${f.head ?? ''}` }
     case 'queries':
-      return { text }
+      return { parts }
   }
   return out
 }

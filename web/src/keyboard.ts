@@ -29,7 +29,7 @@ export function useKeyboard(actions: { search(): void; help(): void; accept(stop
   const onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
     const target = e.target as HTMLElement
-    if (target.matches('input')) {
+    if (target.matches('input, select')) {
       if (e.key === 'Escape') target.blur()
       return
     }
