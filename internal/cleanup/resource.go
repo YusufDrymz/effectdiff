@@ -21,10 +21,13 @@ const (
 	Image     Kind = "image"
 	Worktree  Kind = "worktree"
 	Dir       Kind = "dir"
+	// Compose is the containers, networks and volumes of a compose project.
+	Compose Kind = "compose"
 )
 
 // Things that use files go first, the files themselves last.
-var phases = [][]Kind{{Process, Container}, {Image}, {Worktree}, {Dir}}
+// A compose project goes after the processes, so no client is left creating it.
+var phases = [][]Kind{{Process, Container}, {Compose}, {Image}, {Worktree}, {Dir}}
 
 const (
 	stopGrace      = 5 * time.Second
@@ -34,9 +37,10 @@ const (
 // Resource is something that has to be gone when the run ends.
 type Resource struct {
 	Kind Kind   `json:"kind"`
-	Name string `json:"name,omitempty"` // container, image or path
+	Name string `json:"name,omitempty"` // container, image, path or compose project
 	Repo string `json:"repo,omitempty"` // repository a worktree belongs to
 	PID  int    `json:"pid,omitempty"`  // process group
+	Run  string `json:"run,omitempty"`  // run id on the labels of a compose project
 }
 
 func (r Resource) release() error {
@@ -47,6 +51,8 @@ func (r Resource) release() error {
 	case Container:
 		// -v also drops anonymous volumes the image declares.
 		return command("docker", "rm", "-f", "-v", r.Name)
+	case Compose:
+		return removeProject(r.Name, r.Run)
 	case Image:
 		return command("docker", "image", "rm", "-f", r.Name)
 	case Worktree:
