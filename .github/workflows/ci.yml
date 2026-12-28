@@ -50,6 +50,18 @@ jobs:
           cache: false
       - run: make bench
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: make web
+      # The built page is committed and has to match its source.
+      - run: git diff --exit-code internal/htmlreport
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,0 +1,116 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import ChangeList from './ChangeList.vue'
+import MoreFindings from './MoreFindings.vue'
+import QuietRequests from './QuietRequests.vue'
+import RequestStep from './RequestStep.vue'
+import { goTo, useKeyboard } from './keyboard'
+import { messages as m } from './messages'
+import { blocks, build, matches } from './model'
+import type { Finding, Result } from './result'
+
+const props = defineProps<{ result: Result }>()
+const model = build(props.result)
+const search = ref('')
+const searchBox = ref<HTMLInputElement>()
+const help = ref<HTMLDialogElement>()
+const toast = ref<{ text: string; command: string }>()
+
+const title = computed(() => {
+  if (model.changes.length > 0) return m.title(model.different, props.result.requests, model.changes.length)
+  return props.result.requests > 0 ? m.titleSame(props.result.requests) : m.nothingCompared
+})
+document.title = `${title.value} · effectdiff`
+
+// Without a difference the list of what was checked is the result.
+const shown = computed(() =>
+  blocks(
+    model.requests.filter((q) => matches(q, search.value)),
+    model.different > 0 || model.requests.length > 40,
+  ),
+)
+const several = new Set(model.requests.map((q) => q.step.scenario)).size > 1
+
+async function show(id: string) {
+  if (!document.getElementById(id)) {
+    search.value = ''
+    await nextTick()
+  }
+  goTo(document.getElementById(id), 'start')
+}
+
+async function accept(findings: Finding[]) {
+  const command = `effectdiff accept ${findings.map((f) => f.id).join(' ')} --reason ""`
+  let text = m.copied
+  try {
+    await navigator.clipboard.writeText(command)
+  } catch {
+    text = m.notCopied
+  }
+  toast.value = { text, command }
+}
+
+useKeyboard({
+  search: () => searchBox.value?.focus(),
+  help: () => help.value?.showModal(),
+  accept: (stop) => {
+    const change = model.changes[Number(stop.dataset.change ?? -1)]
+    const findings = change?.findings ?? model.requests.find((q) => q.id === stop.id)?.findings
+    if (findings) void accept(findings)
+  },
+})
+</script>
+
+<template>
+  <main>
+    <header>
+      <h1>{{ title }}</h1>
+      <p class="versions">
+        <span><i class="line old" />{{ m.base }} <b>{{ result.base.slice(0, 10) }}</b></span>
+        <span><i class="line new" />{{ m.head }} <b>{{ result.head }}</b></span>
+      </p>
+    </header>
+
+    <ChangeList v-if="model.changes.length" :changes="model.changes" :several="several" @show="show" @accept="accept" />
+
+    <section v-if="result.warnings.length" class="notes">
+      <h2>{{ m.warnings }}</h2>
+      <p v-for="w in result.warnings" :key="w">{{ w }}</p>
+    </section>
+
+    <div v-if="model.requests.length > 1" class="tools">
+      <input ref="searchBox" v-model="search" type="search" :aria-label="m.search" :placeholder="`${m.search}: ${m.searchHint}`" />
+      <button type="button" class="quiet-button" @click="help?.showModal()"><kbd>?</kbd> {{ m.keys }}</button>
+    </div>
+
+    <section class="run">
+      <template v-for="b in shown" :key="b.key">
+        <h2 v-if="b.type === 'scenario'" class="scenario">{{ b.name }}</h2>
+        <RequestStep v-else-if="b.type === 'request'" :request="b.request" />
+        <QuietRequests v-else :requests="b.requests" :folded="b.folded" />
+      </template>
+      <p v-if="shown.length === 0 && search" class="none">{{ m.nothingFound(search) }}</p>
+    </section>
+
+    <MoreFindings :result="result" />
+  </main>
+
+  <div class="toast" role="status">
+    <p v-if="toast">
+      {{ toast.text }} <code>{{ toast.command }}</code>
+      <button type="button" class="quiet-button" @click="toast = undefined">{{ m.close }}</button>
+    </p>
+  </div>
+
+  <dialog ref="help" :aria-label="m.keys" @click.self="help?.close()">
+    <form method="dialog">
+      <dl>
+        <template v-for="[key, text] in m.keyList" :key="key">
+          <dt><kbd>{{ key }}</kbd></dt>
+          <dd>{{ text }}</dd>
+        </template>
+      </dl>
+      <button class="quiet-button">{{ m.close }}</button>
+    </form>
+  </dialog>
+</template>

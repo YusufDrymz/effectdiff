@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import FromTo from './FromTo.vue'
+import { messages as m } from './messages'
+import { phrase } from './phrase'
+import type { Result } from './result'
+
+const props = defineProps<{ result: Result }>()
+const sections = [
+  { title: m.acceptedTitle(props.result.accepted.length), list: props.result.accepted },
+  { title: m.unstableTitle(props.result.unstable.length), list: props.result.unstable },
+].map((s) => ({ ...s, list: s.list.map((f) => ({ request: f.request, says: phrase(f) })) }))
+</script>
+
+<template>
+  <footer v-if="sections.some((s) => s.list.length) || result.unused_accepted.length">
+    <template v-for="s in sections" :key="s.title">
+      <details v-if="s.list.length">
+        <summary>{{ s.title }}</summary>
+        <ul>
+          <li v-for="(f, i) in s.list" :key="i">
+            <code>{{ f.request }}</code>
+            <span><b v-if="f.says.subject">{{ f.says.subject }}</b> {{ f.says.text }}</span>
+            <FromTo :says="f.says" />
+          </li>
+        </ul>
+      </details>
+    </template>
+    <details v-if="result.unused_accepted.length">
+      <summary>{{ m.unusedTitle }}</summary>
+      <ul>
+        <li v-for="a in result.unused_accepted" :key="a.fingerprint">
+          <code>{{ a.request }}</code> <span>{{ a.change }}</span>
+        </li>
+      </ul>
+    </details>
+  </footer>
+</template>
