@@ -24,10 +24,22 @@ import (
 )
 
 func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	r, st, asJSON, err := compareVersions(ctx, args, stderr)
-	if errors.Is(err, flag.ErrHelp) {
+	o, err := parseRun(args, stderr)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
 		return exitOK
+	case err != nil:
+		printError(stderr, err)
+		return exitError
+	case o.watch:
+		return watchRun(ctx, o, stdout, stderr)
 	}
+	return o.once(ctx, nil, stdout, stderr)
+}
+
+// once compares one time and prints the result.
+func (o runOptions) once(ctx context.Context, cache *baseCache, stdout, stderr io.Writer) int {
+	r, st, err := o.compare(ctx, cache, stderr)
 	if err != nil {
 		if ctx.Err() != nil {
 			err = errors.New(i18n.T().Common.Interrupted)
@@ -35,7 +47,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		printError(stderr, err)
 		return exitError
 	}
-	if asJSON {
+	if o.asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
@@ -55,54 +67,73 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	return exitOK
 }
 
-func compareVersions(ctx context.Context, args []string, stderr io.Writer) (r *report, st state, asJSON bool, err error) {
+// runOptions is what "run" was asked for.
+type runOptions struct {
+	file, base, head string
+	asJSON, watch    bool
+	files, command   []string // scenario files, or the test command
+}
+
+func parseRun(args []string, stderr io.Writer) (o runOptions, err error) {
 	fs := flag.NewFlagSet("effectdiff run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	file := fs.String("config", config.DefaultFile, i18n.T().Flags.Config)
-	base := fs.String("base", "", i18n.T().Flags.Base)
-	head := fs.String("head", "", i18n.T().Flags.Head)
-	fs.BoolVar(&asJSON, "json", false, i18n.T().Flags.JSON)
+	fs.StringVar(&o.file, "config", config.DefaultFile, i18n.T().Flags.Config)
+	fs.StringVar(&o.base, "base", "", i18n.T().Flags.Base)
+	fs.StringVar(&o.head, "head", "", i18n.T().Flags.Head)
+	fs.BoolVar(&o.asJSON, "json", false, i18n.T().Flags.JSON)
+	fs.BoolVar(&o.watch, "watch", false, i18n.T().Flags.Watch)
 	fs.Usage = usageOf(fs, i18n.T().Usage.Run)
-	args, command := splitCommand(args)
+	args, o.command = splitCommand(args)
 	if err := fs.Parse(args); err != nil {
-		return nil, st, asJSON, err
+		return o, err
 	}
-	if command != nil && fs.NArg() > 0 {
-		return nil, st, asJSON, errors.New(i18n.T().Run.ScenariosOrCommand)
+	o.files = fs.Args()
+	if o.command != nil && len(o.files) > 0 {
+		return o, errors.New(i18n.T().Run.ScenariosOrCommand)
 	}
-	cfg, err := config.Load(*file)
+	return o, nil
+}
+
+// compare runs both versions and saves the result. cache is nil when nothing
+// carries over from an earlier comparison.
+func (o runOptions) compare(ctx context.Context, cache *baseCache, stderr io.Writer) (r *report, st state, err error) {
+	cfg, err := config.Load(o.file)
 	if err != nil {
-		return nil, st, asJSON, err
+		return nil, st, err
 	}
 	var scenarios []*scenario.Scenario
-	if command == nil {
-		if scenarios, err = loadScenarios(*file, cfg, fs.Args()); err != nil {
-			return nil, st, asJSON, err
+	if o.command == nil {
+		if scenarios, err = loadScenarios(o.file, cfg, o.files); err != nil {
+			return nil, st, err
 		}
 	}
 	err = withRun(func(reg *cleanup.Registry, runID, workDir string) error {
 		c := comparison{reg: reg, runID: runID, workDir: workDir, cfg: cfg, scenarios: scenarios, stderr: stderr, failures: map[time.Time]error{}}
-		if command != nil {
-			c.tests = &testRun{line: commandLine(command)}
+		if o.command != nil {
+			c.tests = &testRun{line: commandLine(o.command)}
+		} else if cache != nil && !live(cfg) {
+			c.cache, c.configFile = cache, o.file
 		}
 		defer c.close()
-		if c.outgoing, err = prepareOutgoing(cfg, stateOf(*file), workDir, false); err != nil {
+		if c.outgoing, err = prepareOutgoing(cfg, stateOf(o.file), workDir, false); err != nil {
 			return err
 		}
-		opts := source.Options{Dir: filepath.Dir(*file), Base: *base, Head: *head, WorkDir: workDir}
-		r, err = c.run(ctx, opts)
+		opts := source.Options{Dir: filepath.Dir(o.file), Base: o.base, Head: o.head, WorkDir: workDir}
+		if r, err = c.run(ctx, opts); err == nil && c.cache != nil {
+			c.cache.keep(c.fresh)
+		}
 		return err
 	})
 	if err != nil {
-		return nil, st, asJSON, err
+		return nil, st, err
 	}
-	st = stateOf(*file)
+	st = stateOf(o.file)
 	accepted, err := finding.LoadAccepted(st.accepted())
 	if err != nil {
-		return nil, st, asJSON, err
+		return nil, st, err
 	}
-	r.accept(accepted, fs.NArg() == 0 && command == nil)
-	return r, st, asJSON, st.save(r)
+	r.accept(accepted, len(o.files) == 0 && o.command == nil)
+	return r, st, st.save(r)
 }
 
 // headName is what the result calls head. It is read by programs, so it stays
@@ -147,6 +178,11 @@ type comparison struct {
 	tests          *testRun // instead of scenarios
 	// failures of the test command, by the start of the run.
 	failures map[time.Time]error
+
+	// With a cache the runs of base are taken from it, fresh are the new ones.
+	cache      *baseCache
+	configFile string
+	fresh      map[string]compare.Run
 }
 
 func (c *comparison) close() {
@@ -167,6 +203,7 @@ func (c *comparison) run(ctx context.Context, opts source.Options) (*report, err
 		c.tests.dir = head.Dir
 	}
 	_, _ = fmt.Fprintln(c.stderr, i18n.F(i18n.T().Run.Comparing, "base", describe(base), "head", describe(head)))
+	c.openCache(base.Commit)
 
 	// Each run has its own databases and creates its own test data. Two runs of
 	// base on the same data would not show which of it is random.
@@ -265,8 +302,8 @@ func (c *comparison) version(name string, tree source.Tree, like *version) *vers
 	return v
 }
 
-// execute starts the versions and sends them the scenarios, all at once.
-func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compare.Run, error) {
+// drive starts the versions and sends them the scenarios, all at once.
+func (c *comparison) drive(ctx context.Context, versions ...*version) ([]compare.Run, error) {
 	collectors := make([]*observe.Collector, len(versions))
 	for i, v := range versions {
 		collectors[i] = &observe.Collector{Busy: v.busy, Settled: v.readRows}

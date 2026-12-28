@@ -64,6 +64,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = runRecord(ctx, args[1:], stdout, stderr)
 	case "import":
 		err = runImport(args[1:], stdout, stderr)
+	case "ui":
+		err = runUI(ctx, args[1:], stdout, stderr)
 	case "show":
 		err = runShow(args[1:], stdout, stderr)
 	case "accept":

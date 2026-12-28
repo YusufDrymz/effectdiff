@@ -23,6 +23,7 @@ Befehle:
   run       das Verhalten von base und head vergleichen
   record    beim Benutzen des Services ein Szenario aufzeichnen
   import    ein Szenario aus einer HAR- oder OpenAPI-Datei schreiben
+  ui        letztes Ergebnis im Browser zeigen, dort starten und annehmen
   show      einen Unterschied des letzten Laufs erklären
   accept    einen Unterschied als beabsichtigt markieren
   report    das letzte Ergebnis für CI schreiben
@@ -36,6 +37,7 @@ Flag aller Befehle:
 `,
 		Run:    "Aufruf: effectdiff run [flags] [Szenario-Datei...]\n        effectdiff run [flags] -- <Testbefehl>\n\nEin Testbefehl findet den Service unter $EFFECTDIFF_URL.\n\nExit-Code 0: kein wesentlicher Unterschied, 1: Unterschiede,\n2: der Vergleich ist fehlgeschlagen.",
 		Show:   "Aufruf: effectdiff show [flags] [Unterschied]\n\nErklärt einen Unterschied des letzten Laufs. Ohne Angabe werden alle gelistet,\nauch die harmlosen.",
+		UI:     "Aufruf: effectdiff ui [flags]\n\nZeigt das letzte Ergebnis im Browser, nur auf diesem Rechner. Ctrl-C beendet.",
 		Accept: `Aufruf: effectdiff accept <Unterschied...> --reason "..."`,
 		Record: "Aufruf: effectdiff record [flags] [Name]\n\nStartet den Service mit frischen Testdaten. Unter der angezeigten Adresse\nbenutzen, dann Ctrl-C: das Getane ist ein Szenario.",
 		Import: "Aufruf: effectdiff import har|openapi <Datei> [Name]\n\nEine HAR-Datei exportiert der Netzwerk-Tab eines Browsers. Aus einer\nOpenAPI-Datei werden nur GET-Operationen übernommen.",
@@ -63,6 +65,9 @@ Flag aller Befehle:
 		Host:          "`host`, dessen Requests aus der HAR-Datei stammen (Standard: der mit den meisten API-Aufrufen)",
 		Dir:           "Verzeichnis (`directory`) des Projekts",
 		Queries:       "jedes SQL-Statement und jeden Aufruf der Services ausgeben",
+		Watch:         "nach jeder Änderung neu vergleichen, bis Ctrl-C",
+		UIPort:        "`port` auf 127.0.0.1 (Standard: ein freier)",
+		NoOpen:        "Browser nicht öffnen",
 	},
 	Run: RunText{
 		Breaking:           "BREAKING",
@@ -87,23 +92,28 @@ Flag aller Befehle:
 		Starting:           "base und head werden gestartet...",
 		PressCtrlC:         "zum Beenden Ctrl-C drücken",
 		Stopping:           "wird beendet",
+		Waiting:            "warte auf Änderungen, Ctrl-C beendet",
+		Reusing:            "Läufe von base von {time} werden wiederverwendet",
+		OpenLink:           "den Link oben im Browser öffnen:",
 		NoTestRequest:      "der Testbefehl hat keinen Request gesendet, er muss die Adresse in ${variable} nutzen",
 		ReportFormat:       "--format ist markdown, junit oder json",
 	},
 	Show: ShowText{
-		NothingFound:  "Der letzte Lauf fand keinen Unterschied",
-		AcceptedTitle: "akzeptiert",
-		UnstableTitle: "instabil, nicht in jedem Lauf gesehen",
-		Request:       "{scenario}, Request {step}",
-		Status:        "Status {code}",
-		NotReached:    "nicht erreicht",
-		Intended:      `Beabsichtigt? effectdiff accept {id} --reason "..."`,
-		NeedFinding:   "accept: einen Unterschied nennen, zum Beispiel F1",
-		NeedReason:    "accept: mit --reason begründen, das wird zusammen mit der Änderung geprüft",
-		Accepted:      "akzeptiert {id}: {change}",
-		Commit:        "{file} zusammen mit deiner Änderung committen",
-		NoResult:      `noch kein Ergebnis, zuerst "effectdiff run" ausführen`,
-		NoFinding:     "das letzte Ergebnis hat keinen Unterschied {id}",
+		NothingFound:    "Der letzte Lauf fand keinen Unterschied",
+		ResultChanged:   "das Ergebnis hat sich geändert, bitte neu ansehen",
+		NothingToAccept: "nichts zu akzeptieren",
+		AcceptedTitle:   "akzeptiert",
+		UnstableTitle:   "instabil, nicht in jedem Lauf gesehen",
+		Request:         "{scenario}, Request {step}",
+		Status:          "Status {code}",
+		NotReached:      "nicht erreicht",
+		Intended:        `Beabsichtigt? effectdiff accept {id} --reason "..."`,
+		NeedFinding:     "accept: einen Unterschied nennen, zum Beispiel F1",
+		NeedReason:      "accept: mit --reason begründen, das wird zusammen mit der Änderung geprüft",
+		Accepted:        "akzeptiert {id}: {change}",
+		Commit:          "{file} zusammen mit deiner Änderung committen",
+		NoResult:        `noch kein Ergebnis, zuerst "effectdiff run" ausführen`,
+		NoFinding:       "das letzte Ergebnis hat keinen Unterschied {id}",
 	},
 	Init: InitText{
 		Exists:                 "{file} existiert schon, mit --force ersetzen",

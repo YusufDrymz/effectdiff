@@ -1,36 +1,40 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watchEffect } from 'vue'
+import AcceptDialog from './AcceptDialog.vue'
 import ChangeList from './ChangeList.vue'
 import MoreFindings from './MoreFindings.vue'
 import QuietRequests from './QuietRequests.vue'
 import RequestStep from './RequestStep.vue'
 import { goTo, useKeyboard } from './keyboard'
 import { m, names, type Language } from './i18n'
+import { live } from './live'
 import { blocks, build, matches } from './model'
 import type { Finding, Result } from './result'
 
 const props = defineProps<{ result: Result; language: Language }>()
 defineEmits<{ language: [to: Language] }>()
-const model = build(props.result)
+const model = computed(() => build(props.result))
+const reasons = ref<InstanceType<typeof AcceptDialog>>()
 const search = ref('')
 const searchBox = ref<HTMLInputElement>()
 const help = ref<HTMLDialogElement>()
 const toast = ref<{ text: string; command: string }>()
 
 const title = computed(() => {
-  if (model.changes.length > 0) return m.title(model.different, props.result.requests, model.changes.length)
+  const { changes, different } = model.value
+  if (changes.length > 0) return m.title(different, props.result.requests, changes.length)
   return props.result.requests > 0 ? m.titleSame(props.result.requests) : m.nothingCompared
 })
-document.title = `${title.value} · effectdiff`
+watchEffect(() => (document.title = `${title.value} · effectdiff`))
 
 // Without a difference the list of what was checked is the result.
 const shown = computed(() =>
   blocks(
-    model.requests.filter((q) => matches(q, search.value)),
-    model.different > 0 || model.requests.length > 40,
+    model.value.requests.filter((q) => matches(q, search.value)),
+    model.value.different > 0 || model.value.requests.length > 40,
   ),
 )
-const several = new Set(model.requests.map((q) => q.step.scenario)).size > 1
+const several = computed(() => new Set(model.value.requests.map((q) => q.step.scenario)).size > 1)
 
 async function show(id: string) {
   if (!document.getElementById(id)) {
@@ -41,6 +45,7 @@ async function show(id: string) {
 }
 
 async function accept(findings: Finding[]) {
+  if (live) return reasons.value?.open(findings)
   const command = `effectdiff accept ${findings.map((f) => f.id).join(' ')} --reason ""`
   let text = m.copied
   try {
@@ -55,7 +60,7 @@ const keys = [
   ['j', m.keyList.next],
   ['k', m.keyList.previous],
   ['Enter', m.keyList.enter],
-  ['a', m.keyList.accept],
+  ['a', live ? m.live.acceptKey : m.keyList.accept],
   ['/', m.keyList.search],
   ['?', m.keyList.help],
 ] as const
@@ -64,8 +69,8 @@ useKeyboard({
   search: () => searchBox.value?.focus(),
   help: () => help.value?.showModal(),
   accept: (stop) => {
-    const change = model.changes[Number(stop.dataset.change ?? -1)]
-    const findings = change?.findings ?? model.requests.find((q) => q.id === stop.id)?.findings
+    const change = model.value.changes[Number(stop.dataset.change ?? -1)]
+    const findings = change?.findings ?? model.value.requests.find((q) => q.id === stop.id)?.findings
     if (findings) void accept(findings)
   },
 })
@@ -115,6 +120,8 @@ useKeyboard({
       <button type="button" class="quiet-button" @click="toast = undefined">{{ m.close }}</button>
     </p>
   </div>
+
+  <AcceptDialog v-if="live" ref="reasons" />
 
   <dialog ref="help" :aria-label="m.keys" @click.self="help?.close()">
     <form method="dialog">

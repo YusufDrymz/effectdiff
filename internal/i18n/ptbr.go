@@ -23,6 +23,7 @@ Comandos:
   run       compara o comportamento de base e head
   record    escreve um cenário enquanto você usa o serviço
   import    escreve um cenário a partir de um arquivo HAR ou OpenAPI
+  ui        mostra o último resultado no navegador
   show      explica uma diferença da última execução
   accept    marca uma diferença como intencional
   report    escreve o último resultado para o CI
@@ -36,6 +37,7 @@ Flag de todos os comandos:
 `,
 		Run:    "Uso: effectdiff run [flags] [arquivo de cenário...]\n     effectdiff run [flags] -- <comando de teste>\n\nUm comando de teste encontra o serviço em $EFFECTDIFF_URL.\n\nCódigo de saída 0: nenhuma diferença relevante, 1: diferenças,\n2: a comparação falhou.",
 		Show:   "Uso: effectdiff show [flags] [diferença]\n\nExplica uma diferença da última execução. Sem nenhuma, lista todas,\ntambém as inofensivas.",
+		UI:     "Uso: effectdiff ui [flags]\n\nMostra o último resultado no navegador, só nesta máquina. Ctrl-C encerra.",
 		Accept: `Uso: effectdiff accept <diferença...> --reason "..."`,
 		Record: "Uso: effectdiff record [flags] [nome]\n\nInicia o serviço com dados de teste novos. Use-o no endereço mostrado, aperte\nCtrl-C, e o que você fez vira um cenário.",
 		Import: "Uso: effectdiff import har|openapi <arquivo> [nome]\n\nUm arquivo HAR é o que a aba de rede do navegador exporta. De um arquivo\nOpenAPI só entram as operações GET.",
@@ -63,6 +65,9 @@ Flag de todos os comandos:
 		Host:          "`host` cujas requisições tirar do HAR (padrão: o com mais chamadas de API)",
 		Dir:           "diretório (`directory`) do projeto",
 		Queries:       "mostrar cada consulta SQL e cada chamada que os serviços fazem",
+		Watch:         "comparar de novo após cada mudança, até Ctrl-C",
+		UIPort:        "`port` em 127.0.0.1 (padrão: qualquer uma livre)",
+		NoOpen:        "não abrir o navegador",
 	},
 	Run: RunText{
 		Breaking:           "QUEBRA",
@@ -87,23 +92,28 @@ Flag de todos os comandos:
 		Starting:           "iniciando base e head...",
 		PressCtrlC:         "aperte Ctrl-C para parar",
 		Stopping:           "parando",
+		Waiting:            "aguardando mudanças, Ctrl-C para parar",
+		Reusing:            "reutilizando as execuções de base das {time}",
+		OpenLink:           "abra o link acima em um navegador:",
 		NoTestRequest:      "o comando de teste não enviou requisições, ele precisa usar o endereço em ${variable}",
 		ReportFormat:       "--format é markdown, junit ou json",
 	},
 	Show: ShowText{
-		NothingFound:  "A última execução não encontrou diferenças",
-		AcceptedTitle: "aceitas",
-		UnstableTitle: "instáveis, não vistas em todas as execuções",
-		Request:       "{scenario}, requisição {step}",
-		Status:        "status {code}",
-		NotReached:    "não alcançada",
-		Intended:      `Intencional? effectdiff accept {id} --reason "..."`,
-		NeedFinding:   "accept: informe uma diferença, por exemplo F1",
-		NeedReason:    "accept: diga o motivo com --reason, ele é revisado junto com a mudança",
-		Accepted:      "aceita {id}: {change}",
-		Commit:        "faça commit de {file} junto com a sua mudança",
-		NoResult:      `ainda não há resultado, execute "effectdiff run" primeiro`,
-		NoFinding:     "o último resultado não tem a diferença {id}",
+		NothingFound:    "A última execução não encontrou diferenças",
+		ResultChanged:   "o resultado mudou, veja de novo",
+		NothingToAccept: "nada para aceitar",
+		AcceptedTitle:   "aceitas",
+		UnstableTitle:   "instáveis, não vistas em todas as execuções",
+		Request:         "{scenario}, requisição {step}",
+		Status:          "status {code}",
+		NotReached:      "não alcançada",
+		Intended:        `Intencional? effectdiff accept {id} --reason "..."`,
+		NeedFinding:     "accept: informe uma diferença, por exemplo F1",
+		NeedReason:      "accept: diga o motivo com --reason, ele é revisado junto com a mudança",
+		Accepted:        "aceita {id}: {change}",
+		Commit:          "faça commit de {file} junto com a sua mudança",
+		NoResult:        `ainda não há resultado, execute "effectdiff run" primeiro`,
+		NoFinding:       "o último resultado não tem a diferença {id}",
 	},
 	Init: InitText{
 		Exists:                 "{file} já existe, use --force para substituir",

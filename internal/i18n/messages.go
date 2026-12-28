@@ -24,7 +24,7 @@ type CommonText struct {
 
 // UsageText are the help texts, one block per command.
 type UsageText struct {
-	Main, Run, Show, Accept, Record, Import, Report, Trace string
+	Main, Run, UI, Show, Accept, Record, Import, Report, Trace string
 	// Flags is the heading for commands without a description.
 	Flags string
 }
@@ -33,7 +33,7 @@ type UsageText struct {
 type FlagText struct {
 	Default, Config, JSON, Base, Head, DoctorBase, Reason, Format, Output, Key    string
 	TraceRef, RecordRef, TraceRecord, Port, ForceScenario, ForceConfig, Host, Dir string
-	Queries                                                                       string
+	Queries, Watch, UIPort, NoOpen                                                string
 }
 
 // RunText covers run, accept, report and up.
@@ -46,11 +46,13 @@ type RunText struct {
 	Pulling, Comparing, Confirming, Chance, Uncommitted, ScenariosOrCommand string
 
 	SameCommit, Starting, PressCtrlC, Stopping string
+	Waiting, Reusing, OpenLink                 string
 	NoTestRequest, ReportFormat                string
 }
 
 // ShowText covers show and accept.
 type ShowText struct {
+	ResultChanged, NothingToAccept                                                    string
 	NothingFound, AcceptedTitle, UnstableTitle, Request, Status, NotReached, Intended string
 	NeedFinding, NeedReason, Accepted, Commit, NoResult, NoFinding                    string
 }

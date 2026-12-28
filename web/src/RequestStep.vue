@@ -11,20 +11,20 @@ import { isResponse, phrase } from './phrase'
 const props = defineProps<{ request: Request }>()
 const open = ref(false)
 
-const { step, findings } = props.request
-const says = findings.map((f) => ({ f, says: phrase(f) }))
+// A new result replaces the request in place, what is unfolded stays so.
+const step = computed(() => props.request.step)
+const says = computed(() => props.request.findings.map((f) => ({ f, says: phrase(f) })))
 // Work after the response is listed after it.
-const early = step.rows.filter((r) => !r.late)
-const late = step.rows.filter((r) => r.late)
+const parts = computed(() => [step.value.rows.filter((r) => !r.late), step.value.rows.filter((r) => r.late)])
 const groups = computed(() =>
-  [early, late].map((rows) => (open.value ? rows.map((row) => ({ folded: false as const, row })) : rowBlocks(rows))),
+  parts.value.map((rows) => (open.value ? rows.map((row) => ({ folded: false as const, row })) : rowBlocks(rows))),
 )
-const canFold = [early, late].some((rows) => rowBlocks(rows).some((b) => b.folded))
-const otherStatus = step.base !== step.head
-const otherResponse = findings.some(isResponse)
+const canFold = computed(() => parts.value.some((rows) => rowBlocks(rows).some((b) => b.folded)))
+const otherStatus = computed(() => step.value.base !== step.value.head)
+const otherResponse = computed(() => props.request.findings.some(isResponse))
 
 function toggle() {
-  if (canFold) open.value = !open.value
+  if (canFold.value) open.value = !open.value
 }
 </script>
 

@@ -56,29 +56,40 @@ func runAccept(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	all, err := finding.LoadAccepted(st.accepted())
-	if err != nil {
-		return err
-	}
+	var found []finding.Finding
 	for _, id := range ids {
 		f, err := r.find(id)
 		if err != nil {
 			return err
 		}
-		entry := finding.Accepted{Fingerprint: f.Fingerprint, Request: f.Request, Change: f.Text(), Reason: *reason}
+		found = append(found, f)
+	}
+	if err := st.accept(found, *reason); err != nil {
+		return err
+	}
+	for _, f := range found {
+		_, _ = fmt.Fprintln(stdout, i18n.F(i18n.T().Show.Accepted, "id", f.ID, "change", f.TextIn(i18n.T())))
+	}
+	_, err = fmt.Fprintln(stdout, i18n.F(i18n.T().Show.Commit, "file", st.accepted()))
+	return err
+}
+
+// accept marks the findings as intended in accepted.yaml.
+func (s state) accept(found []finding.Finding, reason string) error {
+	all, err := finding.LoadAccepted(s.accepted())
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		entry := finding.Accepted{Fingerprint: f.Fingerprint, Request: f.Request, Change: f.Text(), Reason: reason}
 		if i := slices.IndexFunc(all, func(a finding.Accepted) bool { return a.Fingerprint == f.Fingerprint }); i >= 0 {
 			all[i] = entry
 		} else {
 			all = append(all, entry)
 		}
-		_, _ = fmt.Fprintln(stdout, i18n.F(i18n.T().Show.Accepted, "id", f.ID, "change", f.TextIn(i18n.T())))
 	}
-	if err := st.prepare(); err != nil {
+	if err := s.prepare(); err != nil {
 		return err
 	}
-	if err := finding.SaveAccepted(st.accepted(), all); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(stdout, i18n.F(i18n.T().Show.Commit, "file", st.accepted()))
-	return err
+	return finding.SaveAccepted(s.accepted(), all)
 }

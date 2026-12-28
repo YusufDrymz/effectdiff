@@ -23,6 +23,7 @@ var ja = Messages{
   run       base と head の動作を比較する
   record    サービスを使いながらシナリオを記録する
   import    HAR か OpenAPI ファイルからシナリオを作る
+  ui        前回の結果をブラウザーで表示し、実行と承認もできる
   show      前回の実行の差分を説明する
   accept    差分を意図したものとして記録する
   report    前回の結果を CI 向けに書き出す
@@ -36,6 +37,7 @@ var ja = Messages{
 `,
 		Run:    "使い方: effectdiff run [flags] [シナリオファイル...]\n        effectdiff run [flags] -- <テストコマンド>\n\nテストコマンドは $EFFECTDIFF_URL でサービスを見つけます。\n\n終了コード 0: 重要な差分なし、1: 差分あり、2: 比較に失敗。",
 		Show:   "使い方: effectdiff show [flags] [差分]\n\n前回の実行の差分を説明します。指定しなければ無害なものも含め\nすべて一覧します。",
+		UI:     "使い方: effectdiff ui [flags]\n\n前回の結果をこのマシンのブラウザーだけに表示します。Ctrl-C で終了します。",
 		Accept: `使い方: effectdiff accept <差分...> --reason "..."`,
 		Record: "使い方: effectdiff record [flags] [名前]\n\n新しいテストデータでサービスを起動します。表示されたアドレスで使い、\nCtrl-C を押すと、操作がシナリオになります。",
 		Import: "使い方: effectdiff import har|openapi <ファイル> [名前]\n\nHAR ファイルはブラウザのネットワークタブから書き出せます。\nOpenAPI ファイルからは GET 操作だけを取り込みます。",
@@ -63,6 +65,9 @@ var ja = Messages{
 		Host:          "HAR ファイルから取り込む `host`（既定: API 呼び出しが最も多いもの）",
 		Dir:           "プロジェクトのディレクトリ（`directory`）",
 		Queries:       "サービスが実行する SQL 文と呼び出しをすべて表示する",
+		Watch:         "変更のたびに比較し直す (Ctrl-C まで)",
+		UIPort:        "127.0.0.1 の `port` (既定: 空いているもの)",
+		NoOpen:        "ブラウザーを開かない",
 	},
 	Run: RunText{
 		Breaking:           "破壊的",
@@ -87,23 +92,28 @@ var ja = Messages{
 		Starting:           "base と head を起動しています...",
 		PressCtrlC:         "停止するには Ctrl-C を押してください",
 		Stopping:           "停止しています",
+		Waiting:            "変更を待っています。Ctrl-C で終了します",
+		Reusing:            "{time} の base の実行結果を再利用します",
+		OpenLink:           "上のリンクをブラウザーで開いてください:",
 		NoTestRequest:      "テストコマンドがリクエストを送りませんでした。${variable} のアドレスを使う必要があります",
 		ReportFormat:       "--format は markdown、junit、json のいずれかです",
 	},
 	Show: ShowText{
-		NothingFound:  "前回の実行で差分はありませんでした",
-		AcceptedTitle: "承認済み",
-		UnstableTitle: "不安定（毎回は現れません）",
-		Request:       "{scenario}、リクエスト {step}",
-		Status:        "ステータス {code}",
-		NotReached:    "未到達",
-		Intended:      `意図した変更ですか? effectdiff accept {id} --reason "..."`,
-		NeedFinding:   "accept: 差分を指定してください（例: F1）",
-		NeedReason:    "accept: --reason で理由を書いてください。変更と一緒にレビューされます",
-		Accepted:      "承認しました {id}: {change}",
-		Commit:        "{file} を変更と一緒にコミットしてください",
-		NoResult:      `まだ結果がありません。先に "effectdiff run" を実行してください`,
-		NoFinding:     "前回の結果に差分 {id} はありません",
+		NothingFound:    "前回の実行で差分はありませんでした",
+		ResultChanged:   "結果が変わりました。もう一度確認してください",
+		NothingToAccept: "承認するものがありません",
+		AcceptedTitle:   "承認済み",
+		UnstableTitle:   "不安定（毎回は現れません）",
+		Request:         "{scenario}、リクエスト {step}",
+		Status:          "ステータス {code}",
+		NotReached:      "未到達",
+		Intended:        `意図した変更ですか? effectdiff accept {id} --reason "..."`,
+		NeedFinding:     "accept: 差分を指定してください（例: F1）",
+		NeedReason:      "accept: --reason で理由を書いてください。変更と一緒にレビューされます",
+		Accepted:        "承認しました {id}: {change}",
+		Commit:          "{file} を変更と一緒にコミットしてください",
+		NoResult:        `まだ結果がありません。先に "effectdiff run" を実行してください`,
+		NoFinding:       "前回の結果に差分 {id} はありません",
 	},
 	Init: InitText{
 		Exists:                 "{file} は既に存在します。置き換えるには --force を付けてください",

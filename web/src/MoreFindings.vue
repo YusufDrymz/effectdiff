@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import FromTo from './FromTo.vue'
 import Says from './Says.vue'
 import { m } from './i18n'
@@ -6,15 +7,17 @@ import { phrase } from './phrase'
 import type { Result } from './result'
 
 const props = defineProps<{ result: Result }>()
-const sections = [
-  { title: m.accepted(props.result.accepted.length), list: props.result.accepted },
-  { title: m.unstableTitle(props.result.unstable.length), list: props.result.unstable },
-].map((s) => ({ ...s, list: s.list.map((f) => ({ request: f.request, says: phrase(f) })) }))
+const sections = computed(() =>
+  [
+    { title: m.accepted(props.result.accepted.length), list: props.result.accepted },
+    { title: m.unstableTitle(props.result.unstable.length), list: props.result.unstable },
+  ].map((s) => ({ ...s, list: s.list.map((f) => ({ request: f.request, says: phrase(f) })) })),
+)
 </script>
 
 <template>
   <footer v-if="sections.some((s) => s.list.length) || result.unused_accepted.length">
-    <template v-for="s in sections" :key="s.title">
+    <template v-for="(s, n) in sections" :key="n">
       <details v-if="s.list.length">
         <summary>{{ s.title }}</summary>
         <ul>

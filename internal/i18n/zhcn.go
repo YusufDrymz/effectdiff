@@ -23,6 +23,7 @@ var zhCN = Messages{
   run       比较 base 与 head 的行为
   record    在你使用服务时录制场景
   import    从 HAR 或 OpenAPI 文件生成场景
+  ui        在浏览器中显示上次结果，可在其中运行和接受
   show      解释上次运行的某处差异
   accept    将某处差异标记为有意为之
   report    为 CI 写出上次的结果
@@ -36,6 +37,7 @@ var zhCN = Messages{
 `,
 		Run:    "用法：effectdiff run [flags] [场景文件...]\n      effectdiff run [flags] -- <测试命令>\n\n测试命令通过 $EFFECTDIFF_URL 找到服务。\n\n退出码 0：没有重要差异，1：有差异，2：比较失败。",
 		Show:   "用法：effectdiff show [flags] [差异]\n\n解释上次运行的某处差异。不指定时列出全部，包括无害的。",
+		UI:     "用法: effectdiff ui [flags]\n\n在浏览器中显示上次结果，仅限本机。按 Ctrl-C 停止。",
 		Accept: `用法：effectdiff accept <差异...> --reason "..."`,
 		Record: "用法：effectdiff record [flags] [名称]\n\n用全新的测试数据启动服务。在显示的地址上使用它，然后按 Ctrl-C，\n你的操作就成为一个场景。",
 		Import: "用法：effectdiff import har|openapi <文件> [名称]\n\nHAR 文件由浏览器的网络面板导出。OpenAPI 文件只取 GET 操作。",
@@ -63,6 +65,9 @@ var zhCN = Messages{
 		Host:          "从 HAR 文件中取哪个 `host` 的请求（默认：API 调用最多的）",
 		Dir:           "项目目录（`directory`）",
 		Queries:       "显示服务执行的每条 SQL 语句和每次调用",
+		Watch:         "每次改动后重新比较，直到按 Ctrl-C",
+		UIPort:        "127.0.0.1 上的 `port`（默认: 任意空闲端口）",
+		NoOpen:        "不打开浏览器",
 	},
 	Run: RunText{
 		Breaking:           "破坏性",
@@ -87,23 +92,28 @@ var zhCN = Messages{
 		Starting:           "正在启动 base 和 head...",
 		PressCtrlC:         "按 Ctrl-C 停止",
 		Stopping:           "正在停止",
+		Waiting:            "等待改动，按 Ctrl-C 停止",
+		Reusing:            "复用 {time} 的 base 运行结果",
+		OpenLink:           "请在浏览器中打开上面的链接:",
 		NoTestRequest:      "测试命令没有发送任何请求，它必须使用 ${variable} 中的地址",
 		ReportFormat:       "--format 只能是 markdown、junit 或 json",
 	},
 	Show: ShowText{
-		NothingFound:  "上次运行没有发现差异",
-		AcceptedTitle: "已接受",
-		UnstableTitle: "不稳定，并非每次运行都出现",
-		Request:       "{scenario}，请求 {step}",
-		Status:        "状态码 {code}",
-		NotReached:    "未执行到",
-		Intended:      `是有意的吗？effectdiff accept {id} --reason "..."`,
-		NeedFinding:   "accept：请指定一处差异，例如 F1",
-		NeedReason:    "accept：请用 --reason 说明原因，它会和改动一起评审",
-		Accepted:      "已接受 {id}：{change}",
-		Commit:        "请将 {file} 与你的改动一起提交",
-		NoResult:      `还没有结果，请先运行 "effectdiff run"`,
-		NoFinding:     "上次的结果中没有差异 {id}",
+		NothingFound:    "上次运行没有发现差异",
+		ResultChanged:   "结果已变化，请重新查看",
+		NothingToAccept: "没有可接受的内容",
+		AcceptedTitle:   "已接受",
+		UnstableTitle:   "不稳定，并非每次运行都出现",
+		Request:         "{scenario}，请求 {step}",
+		Status:          "状态码 {code}",
+		NotReached:      "未执行到",
+		Intended:        `是有意的吗？effectdiff accept {id} --reason "..."`,
+		NeedFinding:     "accept：请指定一处差异，例如 F1",
+		NeedReason:      "accept：请用 --reason 说明原因，它会和改动一起评审",
+		Accepted:        "已接受 {id}：{change}",
+		Commit:          "请将 {file} 与你的改动一起提交",
+		NoResult:        `还没有结果，请先运行 "effectdiff run"`,
+		NoFinding:       "上次的结果中没有差异 {id}",
 	},
 	Init: InitText{
 		Exists:                 "{file} 已存在，用 --force 覆盖",

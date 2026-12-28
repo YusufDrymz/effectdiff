@@ -23,6 +23,7 @@ Commands:
   run       compare the behaviour of base and head
   record    write a scenario while you use the service
   import    write a scenario from a HAR or OpenAPI file
+  ui        show the last result in the browser, run and accept from there
   show      explain a finding of the last run
   accept    mark a finding as intended
   report    write the last result for CI
@@ -36,6 +37,7 @@ Flags of every command:
 `,
 		Run:    "Usage: effectdiff run [flags] [scenario file...]\n       effectdiff run [flags] -- <test command>\n\nA test command finds the service at $EFFECTDIFF_URL.\n\nExit code 0: no difference that matters, 1: differences, 2: the comparison failed.",
 		Show:   "Usage: effectdiff show [flags] [finding]\n\nExplains a finding of the last run. Without one it lists all, also the harmless.",
+		UI:     "Usage: effectdiff ui [flags]\n\nShows the last result in the browser, on this machine only. Ctrl-C stops it.",
 		Accept: `Usage: effectdiff accept <finding...> --reason "..."`,
 		Record: "Usage: effectdiff record [flags] [name]\n\nStarts the service with fresh test data. Use it at the printed address, then press\nCtrl-C, and what you did is a scenario.",
 		Import: "Usage: effectdiff import har|openapi <file> [name]\n\nA HAR file is what the network tab of a browser exports. From an OpenAPI file only\nGET operations are taken.",
@@ -63,6 +65,9 @@ Flags of every command:
 		Host:          "`host` whose requests to take from a HAR file (default: the one with most API calls)",
 		Dir:           "`directory` of the project",
 		Queries:       "print every SQL statement and every call the services make",
+		Watch:         "compare again after every change, until Ctrl-C",
+		UIPort:        "`port` on 127.0.0.1 (default: any free one)",
+		NoOpen:        "do not open the browser",
 	},
 	Run: RunText{
 		Breaking:           "BREAKING",
@@ -87,23 +92,28 @@ Flags of every command:
 		Starting:           "starting base and head...",
 		PressCtrlC:         "press Ctrl-C to stop",
 		Stopping:           "stopping",
+		Waiting:            "waiting for changes, Ctrl-C to stop",
+		Reusing:            "reusing the runs of base from {time}",
+		OpenLink:           "open the link above in a browser:",
 		NoTestRequest:      "the test command sent no request, it has to use the address in ${variable}",
 		ReportFormat:       "--format is markdown, junit or json",
 	},
 	Show: ShowText{
-		NothingFound:  "The last run found no difference",
-		AcceptedTitle: "accepted",
-		UnstableTitle: "unstable, not seen in every run",
-		Request:       "{scenario}, request {step}",
-		Status:        "status {code}",
-		NotReached:    "not reached",
-		Intended:      `Intended? effectdiff accept {id} --reason "..."`,
-		NeedFinding:   "accept: name a finding, for example F1",
-		NeedReason:    "accept: say why with --reason, it is reviewed together with the change",
-		Accepted:      "accepted {id}: {change}",
-		Commit:        "commit {file} with your change",
-		NoResult:      `there is no result yet, run "effectdiff run" first`,
-		NoFinding:     "the last result has no finding {id}",
+		NothingFound:    "The last run found no difference",
+		ResultChanged:   "the result has changed, look at it again",
+		NothingToAccept: "nothing to accept",
+		AcceptedTitle:   "accepted",
+		UnstableTitle:   "unstable, not seen in every run",
+		Request:         "{scenario}, request {step}",
+		Status:          "status {code}",
+		NotReached:      "not reached",
+		Intended:        `Intended? effectdiff accept {id} --reason "..."`,
+		NeedFinding:     "accept: name a finding, for example F1",
+		NeedReason:      "accept: say why with --reason, it is reviewed together with the change",
+		Accepted:        "accepted {id}: {change}",
+		Commit:          "commit {file} with your change",
+		NoResult:        `there is no result yet, run "effectdiff run" first`,
+		NoFinding:       "the last result has no finding {id}",
 	},
 	Init: InitText{
 		Exists:                 "{file} exists already, use --force to replace it",

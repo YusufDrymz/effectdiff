@@ -127,10 +127,16 @@ func (s state) save(r *report) error {
 
 func (s state) page() string { return filepath.Join(string(s), "report.html") }
 
+var errNoResult error = noResult{}
+
+type noResult struct{}
+
+func (noResult) Error() string { return i18n.T().Show.NoResult }
+
 func (s state) load() (*report, error) {
 	data, err := os.ReadFile(filepath.Join(string(s), "last.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New(i18n.T().Show.NoResult)
+		return nil, errNoResult
 	}
 	if err != nil {
 		return nil, err

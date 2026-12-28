@@ -24,6 +24,7 @@ Komutlar:
   run       base ile head davranışını karşılaştırır
   record    servisi kullanırken bir senaryo kaydeder
   import    HAR veya OpenAPI dosyasından senaryo yazar
+  ui        son sonucu tarayıcıda gösterir, oradan çalıştırıp kabul edin
   show      son çalıştırmanın bir farkını açıklar
   accept    bir farkı bilerek yapılmış diye işaretler
   report    son sonucu CI için yazar
@@ -37,6 +38,7 @@ Her komutta geçen flag:
 `,
 		Run:    "Kullanım: effectdiff run [flags] [senaryo dosyası...]\n          effectdiff run [flags] -- <test komutu>\n\nTest komutu servisin adresini $EFFECTDIFF_URL değişkeninde bulur.\n\nÇıkış kodu 0: önemli fark yok, 1: fark var, 2: karşılaştırma başarısız.",
 		Show:   "Kullanım: effectdiff show [flags] [fark]\n\nSon çalıştırmanın bir farkını açıklar. Fark verilmezse zararsızlar dahil\nhepsini listeler.",
+		UI:     "Kullanım: effectdiff ui [flags]\n\nSon sonucu yalnızca bu makinede, tarayıcıda gösterir. Ctrl-C ile durur.",
 		Accept: `Kullanım: effectdiff accept <fark...> --reason "..."`,
 		Record: "Kullanım: effectdiff record [flags] [ad]\n\nServisi taze test verisiyle başlatır. Yazılan adresten kullanın, sonra Ctrl-C\nbasın; yaptıklarınız bir senaryo olur.",
 		Import: "Kullanım: effectdiff import har|openapi <dosya> [ad]\n\nHAR dosyası tarayıcının ağ sekmesinden dışa aktarılır. OpenAPI dosyasından\nyalnızca GET işlemleri alınır.",
@@ -64,6 +66,9 @@ Her komutta geçen flag:
 		Host:          "HAR dosyasından istekleri alınacak `host` (varsayılan: en çok API çağrısı olan)",
 		Dir:           "projenin dizini (`directory`)",
 		Queries:       "servislerin yaptığı her SQL sorgusunu ve her çağrıyı yaz",
+		Watch:         "her değişiklikten sonra yeniden karşılaştır, Ctrl-C ile durur",
+		UIPort:        "127.0.0.1 üzerindeki `port` (varsayılan: boş olan herhangi biri)",
+		NoOpen:        "tarayıcıyı açma",
 	},
 	Run: RunText{
 		Breaking:           "KIRICI",
@@ -88,23 +93,28 @@ Her komutta geçen flag:
 		Starting:           "base ve head başlatılıyor...",
 		PressCtrlC:         "durdurmak için Ctrl-C basın",
 		Stopping:           "durduruluyor",
+		Waiting:            "değişiklik bekleniyor, durdurmak için Ctrl-C basın",
+		Reusing:            "base için saat {time} çalıştırmaları kullanılıyor",
+		OpenLink:           "yukarıdaki bağlantıyı tarayıcıda açın:",
 		NoTestRequest:      "test komutu hiç istek göndermedi, ${variable} içindeki adresi kullanmalı",
 		ReportFormat:       "--format için markdown, junit veya json verin",
 	},
 	Show: ShowText{
-		NothingFound:  "Son çalıştırmada fark bulunmadı",
-		AcceptedTitle: "kabul edilmiş",
-		UnstableTitle: "kararsız, her çalıştırmada görülmedi",
-		Request:       "{scenario}, istek {step}",
-		Status:        "status {code}",
-		NotReached:    "ulaşılmadı",
-		Intended:      `Bilerek mi yapıldı? effectdiff accept {id} --reason "..."`,
-		NeedFinding:   "accept: bir fark adı verin, örneğin F1",
-		NeedReason:    "accept: nedenini --reason ile yazın, değişiklikle birlikte incelenir",
-		Accepted:      "kabul edildi {id}: {change}",
-		Commit:        "{file} dosyasını değişikliğinizle birlikte commit edin",
-		NoResult:      `henüz sonuç yok, önce "effectdiff run" çalıştırın`,
-		NoFinding:     "son sonuçta böyle bir fark yok: {id}",
+		NothingFound:    "Son çalıştırmada fark bulunmadı",
+		ResultChanged:   "sonuç değişti, yeniden bakın",
+		NothingToAccept: "kabul edilecek bir şey yok",
+		AcceptedTitle:   "kabul edilmiş",
+		UnstableTitle:   "kararsız, her çalıştırmada görülmedi",
+		Request:         "{scenario}, istek {step}",
+		Status:          "status {code}",
+		NotReached:      "ulaşılmadı",
+		Intended:        `Bilerek mi yapıldı? effectdiff accept {id} --reason "..."`,
+		NeedFinding:     "accept: bir fark adı verin, örneğin F1",
+		NeedReason:      "accept: nedenini --reason ile yazın, değişiklikle birlikte incelenir",
+		Accepted:        "kabul edildi {id}: {change}",
+		Commit:          "{file} dosyasını değişikliğinizle birlikte commit edin",
+		NoResult:        `henüz sonuç yok, önce "effectdiff run" çalıştırın`,
+		NoFinding:       "son sonuçta böyle bir fark yok: {id}",
 	},
 	Init: InitText{
 		Exists:                 "{file} zaten var, üzerine yazmak için --force kullanın",

@@ -168,9 +168,31 @@ dialog { background: var(--bg); color: var(--ink); border: 1px solid var(--mute)
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin-bottom: 18px; }
 
+.run-button { border: 1px solid var(--ink); border-radius: 4px; background: var(--ink); color: var(--bg); padding: 4px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.run-button:disabled { background: none; color: var(--mute); border-color: var(--line); cursor: default; }
+/* Stays in sight, a run can be started from anywhere on the page. */
+.live { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px max(32px, calc((100% - 1120px) / 2 + 32px)) 10px max(calc(32px + var(--gutter)), calc((100% - 1120px) / 2 + 32px + var(--gutter))); }
+.live-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.live-head p { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.live-log { color: var(--mute); font: 13px/1.5 var(--mono); }
+.live-log { margin: 6px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-error { color: var(--new); font-weight: 600; }
+.live + main { padding-top: 34px; }
+.accept { width: min(560px, calc(100vw - 32px)); }
+.accept h2 { font-weight: 600; margin-bottom: 10px; }
+.accept ul { max-height: 30vh; overflow: auto; margin-bottom: 14px; font-size: 14px; }
+.accept li { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.accept li code { font-size: 13px; }
+.accept b { font-weight: 600; }
+.accept label { display: grid; gap: 6px; font-size: 14px; }
+.accept textarea { width: 100%; font: 15px var(--sans); color: inherit; background: none; border: 1px solid var(--mute); border-radius: 4px; padding: 7px 9px; resize: vertical; }
+.accept .buttons { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+
 @media (max-width: 760px) {
   :root { --gutter: 58px; --x: 24px; --open: 13px; }
   main { padding: 30px 16px 60px; }
+  .live { padding: 10px 16px; }
+  .live + main { padding-top: 24px; }
   header, .changes, .notes, .tools, footer { margin-left: 0; }
   h1 { font-size: 28px; }
   .number { display: none; }
@@ -183,4 +205,4 @@ dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margi
 @media (pointer: coarse) {
   .quiet-button, .unfold, .places a { padding: 6px 0; }
 }
-@media print { .language, .tools, .toast { display: none; } }
+@media print { .language, .tools, .toast, .live { display: none; } }

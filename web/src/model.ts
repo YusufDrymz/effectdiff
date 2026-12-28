@@ -27,6 +27,7 @@ export interface Model {
   different: number
 }
 
+// A place in the scenarios, the same from one result to the next.
 const at = (f: { scenario: string; step: number }) => `${f.step} ${f.scenario}`
 
 export function build(r: Result): Model {
@@ -57,15 +58,15 @@ export function blocks(requests: Request[], fold: boolean): Block[] {
   for (const request of requests) {
     if (several && request.step.scenario !== scenario) {
       scenario = request.step.scenario
-      out.push({ type: 'scenario', key: `s-${request.id}`, name: scenario })
+      out.push({ type: 'scenario', key: `s-${scenario}`, name: scenario })
     }
     const last = out.at(-1)
     if (request.findings.length > 0) {
-      out.push({ type: 'request', key: request.id, request })
+      out.push({ type: 'request', key: at(request.step), request })
     } else if (last?.type === 'quiet') {
       last.requests.push(request)
     } else {
-      out.push({ type: 'quiet', key: `q-${request.id}`, requests: [request], folded: false })
+      out.push({ type: 'quiet', key: `q-${at(request.step)}`, requests: [request], folded: false })
     }
   }
   for (const b of out) {

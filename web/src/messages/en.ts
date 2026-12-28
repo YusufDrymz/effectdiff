@@ -54,6 +54,19 @@ export const en = {
     help: 'this list',
   },
 
+  live: {
+    run: 'Run again',
+    running: 'Comparing…',
+    failed: 'The comparison failed. The result below is from before.',
+    lost: 'effectdiff does not answer. Start "effectdiff ui" again and open the new link.',
+    noResult: 'There is no result yet',
+    accept: 'accept',
+    acceptTitle: (count: number) => plural(count, { one: 'Accept this difference', other: 'Accept these {n} differences' }),
+    acceptKey: 'accept it',
+    reason: 'Why is it intended? This goes into accepted.yaml.',
+    confirm: 'Accept',
+    cancel: 'Cancel',
+  },
   // What happened.
   kinds: {
     status: 'Status code changed',

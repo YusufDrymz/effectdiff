@@ -200,6 +200,24 @@ refactorings to [a small shop](bench/shop), and CI fails when one is missed or r
 Not covered yet: calls to other services, effects of triggers, and results of queries that
 do not reach the response.
 
+## In the browser and while you work
+
+```console
+$ effectdiff run --watch
+$ effectdiff ui
+```
+
+`run --watch` compares again after every change to a file that git does not ignore, until
+Ctrl-C. Base is not run again while its commit, the config, the scenarios and the recordings
+stay the same, so only the new version has to be built and started. After ten minutes, on a
+new day, with a test command or with a `mode: live` dependency base runs again.
+
+`effectdiff ui` shows the last result on `127.0.0.1` and opens the browser. It is the same page
+as the report, and from it you can run a comparison, follow what it is doing and accept a
+difference with a reason, which writes `accepted.yaml` as `effectdiff accept` does. Add
+`--watch` to have the page follow your changes. The printed link carries a random token,
+whoever has it can use the page while the command runs.
+
 ## In CI
 
 There is a GitHub Action that keeps one comment on the pull request up to date:
