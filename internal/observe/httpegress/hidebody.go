@@ -21,6 +21,9 @@ var (
 	pairs = regexp.MustCompile(`(?i)([\w.-]*(?:password|passwd|secret|api[_-]?key|token|credential|session)[\w.-]*["']?\s*[=:]\s*["']?)([^\s"'&<>,;}{\[\]]+)`)
 	// <name>value</name>
 	elements = regexp.MustCompile(`(?i)(<[\w:.-]*(?:password|passwd|secret|api[_-]?key|token|credential|session)[\w:.-]*(?:\s[^<>]*)?>)([^<]+)`)
+
+	// The words in both of them.
+	secretWords = []string{"password", "passwd", "secret", "apikey", "api_key", "api-key", "token", "credential", "session"}
 )
 
 // body hides secrets in a body. It returns the body as it is when there is
@@ -67,6 +70,9 @@ func (h *hider) lines(s string) string {
 			}
 			continue
 		}
+		if !mentionsSecret(line) {
+			continue
+		}
 		for _, re := range []*regexp.Regexp{pairs, elements} {
 			line = re.ReplaceAllStringFunc(line, func(m string) string {
 				g := re.FindStringSubmatch(m)
@@ -76,6 +82,19 @@ func (h *hider) lines(s string) string {
 		lines[i] = line
 	}
 	return strings.Join(lines, "\n")
+}
+
+// mentionsSecret reports whether pairs or elements can match s. They take a
+// quarter of a second for 2 MB, and the service waits for its answer meanwhile.
+func mentionsSecret(s string) bool {
+	// Both ways, because (?i) takes the long s and the Kelvin sign for letters.
+	s = strings.ToLower(strings.ToUpper(s))
+	for _, word := range secretWords {
+		if strings.Contains(s, word) {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *hider) multipart(body []byte, from string) ([]byte, error) {
