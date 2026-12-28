@@ -115,7 +115,8 @@ func (f *fixture) client(t *testing.T, h2 bool) *http.Client {
 	pool.AppendCertsFromPEM(f.p.CA.CertPEM())
 	tr := &http.Transport{Proxy: http.ProxyURL(proxy), TLSClientConfig: &tls.Config{RootCAs: pool}, ForceAttemptHTTP2: h2}
 	t.Cleanup(tr.CloseIdleConnections)
-	return &http.Client{Transport: tr, Timeout: 10 * time.Second}
+	// Only against waiting forever, shared runners can be very slow.
+	return &http.Client{Transport: tr, Timeout: 30 * time.Second}
 }
 
 func send(t *testing.T, c *http.Client, method, target, body string, header ...string) (*http.Response, string) {
