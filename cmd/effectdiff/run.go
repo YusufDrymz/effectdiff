@@ -30,7 +30,7 @@ func withRun(fn func(reg *cleanup.Registry, runID, workDir string) error) (err e
 		}
 	}()
 
-	id := make([]byte, 4)
+	id := make([]byte, 6)
 	_, _ = rand.Read(id) // never fails
 	runID := hex.EncodeToString(id)
 	// git reports resolved paths, and the temp directory is a symlink on macOS.
@@ -39,13 +39,24 @@ func withRun(fn func(reg *cleanup.Registry, runID, workDir string) error) (err e
 		return err
 	}
 	workDir := filepath.Join(tmp, "effectdiff-"+runID)
-	if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Dir, Name: workDir}); err != nil {
-		return err
-	}
-	if err := os.Mkdir(workDir, 0o700); err != nil {
+	if err := makeWorkDir(reg, workDir); err != nil {
 		return err
 	}
 	return fn(reg, runID, workDir)
+}
+
+// makeWorkDir registers the directory before it exists, so nothing is left when
+// effectdiff dies in between. One that cannot be made is not ours to remove.
+func makeWorkDir(reg *cleanup.Registry, path string) error {
+	id, err := reg.Add(cleanup.Resource{Kind: cleanup.Dir, Name: path})
+	if err != nil {
+		return err
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		reg.Drop(id)
+		return err
+	}
+	return nil
 }
 
 func pullImages(ctx context.Context, cfg *config.Config, stderr io.Writer) error {

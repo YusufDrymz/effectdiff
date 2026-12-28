@@ -62,7 +62,8 @@ func New() (*Registry, error) {
 }
 
 // Add registers r. Except for processes, call it before creating the resource:
-// removing something that does not exist is harmless.
+// removing something that does not exist is harmless. If the creation fails
+// because the thing exists already, Drop it, it is not ours.
 func (g *Registry) Add(r Resource) (int, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

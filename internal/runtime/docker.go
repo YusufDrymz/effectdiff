@@ -23,7 +23,7 @@ func (s Spec) imageName() string {
 
 func buildImage(ctx context.Context, reg *cleanup.Registry, spec Spec) error {
 	name := spec.containerName()
-	if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Image, Name: name}); err != nil {
+	if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Image, Name: name, Run: spec.RunID}); err != nil {
 		return err
 	}
 	_, err := docker.Cmd{

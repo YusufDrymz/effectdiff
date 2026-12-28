@@ -89,7 +89,7 @@ func Start(ctx context.Context, reg *cleanup.Registry, c Container) error {
 	}
 	args = append(append(append(args, c.Flags...), c.Image), c.Args...)
 
-	if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Container, Name: c.Name}); err != nil {
+	if _, err := reg.Add(cleanup.Resource{Kind: cleanup.Container, Name: c.Name, Run: c.RunID}); err != nil {
 		return err
 	}
 	// Not cancelled half way: the daemon could finish creating the container after

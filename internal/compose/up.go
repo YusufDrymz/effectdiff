@@ -140,7 +140,7 @@ func (s *starter) buildOne(ctx context.Context, service, image string) error {
 	if _, err := docker.Run(ctx, "image", "inspect", image); err == nil {
 		return nil
 	}
-	if _, err := s.reg.Add(cleanup.Resource{Kind: cleanup.Image, Name: image}); err != nil {
+	if _, err := s.reg.Add(cleanup.Resource{Kind: cleanup.Image, Name: image, Run: s.t.runID}); err != nil {
 		return err
 	}
 	if err := s.write(); err != nil {

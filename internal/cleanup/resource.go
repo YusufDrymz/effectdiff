@@ -2,6 +2,7 @@ package cleanup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -40,7 +41,7 @@ type Resource struct {
 	Name string `json:"name,omitempty"` // container, image, path or compose project
 	Repo string `json:"repo,omitempty"` // repository a worktree belongs to
 	PID  int    `json:"pid,omitempty"`  // process group
-	Run  string `json:"run,omitempty"`  // run id on the labels of a compose project
+	Run  string `json:"run,omitempty"`  // run id on the labels of a container, image or project
 }
 
 func (r Resource) release() error {
@@ -50,11 +51,11 @@ func (r Resource) release() error {
 		return nil
 	case Container:
 		// -v also drops anonymous volumes the image declares.
-		return command("docker", "rm", "-f", "-v", r.Name)
+		return r.removeOwn("container", "rm", "-f", "-v")
 	case Compose:
 		return removeProject(r.Name, r.Run)
 	case Image:
-		return command("docker", "image", "rm", "-f", r.Name)
+		return r.removeOwn("image", "image", "rm", "-f")
 	case Worktree:
 		// Not "worktree prune": that would also drop other worktrees of the user
 		// whose directory happens to be missing right now.
@@ -67,6 +68,31 @@ func (r Resource) release() error {
 		return os.RemoveAll(r.Name)
 	}
 	return fmt.Errorf("unknown resource kind %q", r.Kind)
+}
+
+// removeOwn removes a container or image only if it carries the label of the
+// run. Resources are registered before they are created, so the name alone can
+// belong to something that was there already and made the creation fail.
+func (r Resource) removeOwn(object string, remove ...string) error {
+	if r.Run == "" {
+		return fmt.Errorf("%s %q: the run is needed to tell whose it is", object, r.Name)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", object, "inspect", "--format", `{{index .Config.Labels "effectdiff.run"}}`, r.Name)
+	proc.SetGroup(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		var failed *exec.ExitError
+		if errors.As(err, &failed) && strings.Contains(strings.ToLower(string(failed.Stderr)), "no such") {
+			return nil
+		}
+		return fmt.Errorf("docker %s inspect %s: %w", object, r.Name, err)
+	}
+	if strings.TrimSpace(string(out)) != r.Run {
+		return nil
+	}
+	return command("docker", append(remove, r.Name)...)
 }
 
 func stopGroup(pgid int) {

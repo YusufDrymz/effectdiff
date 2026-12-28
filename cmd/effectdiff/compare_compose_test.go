@@ -188,7 +188,7 @@ func TestCompareCompose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runs := regexp.MustCompile(`effectdiff-([0-9a-f]{8})/`).FindAllStringSubmatch(string(data), -1)
+	runs := regexp.MustCompile(`effectdiff-([0-9a-f]{12})/`).FindAllStringSubmatch(string(data), -1)
 	if len(runs) == 0 {
 		t.Fatalf("no run id in %q", data)
 	}
