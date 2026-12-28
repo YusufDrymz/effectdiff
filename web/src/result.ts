@@ -24,6 +24,8 @@ export interface Row {
   base_note?: string
   head_note?: string
   late?: boolean
+  call?: boolean
+  stored?: boolean
   findings?: string[]
 }
 

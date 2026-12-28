@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -112,7 +113,7 @@ func try(bin string, c change) (outcome, error) {
 			return outcome{}, fmt.Errorf("git: %w: %s", err, out)
 		}
 	}
-	path := filepath.Join(dir, "main.go")
+	path := filepath.Join(dir, cmp.Or(c.file, "main.go"))
 	source, err := os.ReadFile(path)
 	if err != nil {
 		return outcome{}, err

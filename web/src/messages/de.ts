@@ -32,6 +32,7 @@ export const de: Messages = {
   notReached: 'nicht erreicht',
   bodyDiffers: 'mit anderem Inhalt',
   late: 'nach der Response',
+  stored: 'Zeilen',
   times: (count) => `×${num(count)}`,
   timesLong: (count) => plural(count, { one: 'einmal', other: '{n}-mal' }),
   search: 'Requests filtern',
@@ -76,6 +77,10 @@ export const de: Messages = {
     query_error: 'Ein Statement schlägt jetzt fehl',
     tests: 'Die Tests des Projekts schlagen jetzt fehl',
     queries: 'Andere Statements, gleiches Ergebnis',
+    call_lost: '{subject} wird nicht mehr aufgerufen',
+    call_new: '{subject} wird jetzt aufgerufen',
+    call_count: '{subject} wird anders oft aufgerufen',
+    call_value: '{subject} hat sich geändert',
   },
   placed: {
     field_missing: '{subject} fehlt jetzt in der Response',
@@ -87,6 +92,7 @@ export const de: Messages = {
     list_order: '{subject} ist in der Response anders sortiert',
     identity: '{subject} zeigt in der Datenbank auf einen anderen Datensatz',
     write_value: '{subject} hat sich in der Datenbank geändert',
+    call_value: '{subject}: gesendeter Wert hat sich geändert',
   },
   whole: 'Die Response',
 }

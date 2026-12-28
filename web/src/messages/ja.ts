@@ -30,6 +30,7 @@ export const ja: Messages = {
   notReached: '未到達',
   bodyDiffers: '内容が異なる',
   late: 'レスポンス後',
+  stored: '行',
   times: (count) => `×${num(count)}`,
   timesLong: (count) => `${num(count)} 回`,
   search: 'リクエストを絞り込む',
@@ -73,6 +74,10 @@ export const ja: Messages = {
     query_error: 'SQL 文がエラーになるようになりました',
     tests: 'プロジェクトのテストが失敗するようになりました',
     queries: 'SQL 文は異なりますが、結果は同じです',
+    call_lost: '{subject} が呼び出されなくなりました',
+    call_new: '{subject} が呼び出されるようになりました',
+    call_count: '{subject} の呼び出し回数が変わりました',
+    call_value: '{subject} が変わりました',
   },
   placed: {
     field_missing: 'レスポンスから {subject} がなくなりました',
@@ -84,6 +89,7 @@ export const ja: Messages = {
     list_order: 'レスポンスの {subject} の順序が変わりました',
     identity: 'データベースの {subject} が別のレコードを指しています',
     write_value: 'データベースの {subject} が変わりました',
+    call_value: '{subject} に送る値が変わりました',
   },
   whole: 'レスポンス',
 }

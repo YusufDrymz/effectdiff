@@ -15,6 +15,7 @@ import (
 	"github.com/YusufDrymz/effectdiff/internal/config"
 	"github.com/YusufDrymz/effectdiff/internal/database"
 	"github.com/YusufDrymz/effectdiff/internal/docker"
+	"github.com/YusufDrymz/effectdiff/internal/observe"
 	"github.com/YusufDrymz/effectdiff/internal/observe/pgwire"
 	"github.com/YusufDrymz/effectdiff/internal/runtime"
 	"github.com/YusufDrymz/effectdiff/internal/source"
@@ -24,6 +25,7 @@ import (
 type version struct {
 	spec    runtime.Spec
 	onQuery func(source string, q pgwire.Query)
+	onRows  func(source string, changes []observe.RowChange) // nil: not needed
 	onError func(error)
 
 	// like is another version with the same checkout, its build is used.
@@ -35,6 +37,7 @@ type version struct {
 
 	databases []*database.Postgres
 	proxies   []*pgwire.Proxy
+	watchers  []*watcher
 	closers   []func()
 	inst      *runtime.Instance
 }
@@ -95,6 +98,7 @@ func (v *version) start(ctx context.Context, reg *cleanup.Registry, cfg *config.
 			return err
 		}
 	}
+	v.watchRows(ctx)
 	v.spec.Vars, v.stage = proxied, "start"
 	v.inst, err = runtime.Start(ctx, reg, v.spec)
 	return err
@@ -158,6 +162,70 @@ func (v *version) close() {
 	for _, c := range v.closers {
 		c()
 	}
+}
+
+// watcher reads the rows that change in one database. It is dropped after an
+// error, the statements are still there to compare.
+type watcher struct {
+	source string
+	rows   *database.RowWatcher
+	failed bool
+}
+
+func (v *version) watchRows(ctx context.Context) {
+	if v.onRows == nil {
+		return
+	}
+	for _, db := range v.databases {
+		w := &watcher{source: db.Key()}
+		v.watchers = append(v.watchers, w)
+		rows, err := db.WatchRows(ctx)
+		if err != nil {
+			w.failed = true
+			v.onError(err)
+			continue
+		}
+		w.rows = rows
+		v.closers = append(v.closers, func() { _ = rows.Close() })
+	}
+}
+
+// readRows passes on what changed since the last call.
+func (v *version) readRows(ctx context.Context) {
+	for _, w := range v.watchers {
+		if w.failed {
+			continue
+		}
+		changes, err := w.rows.Next(ctx)
+		if err != nil {
+			w.failed = true
+			if ctx.Err() == nil {
+				v.onError(err)
+			}
+			continue
+		}
+		v.onRows(w.source, rowChanges(changes))
+	}
+}
+
+// knowsRows reports whether every change was seen.
+func (v *version) knowsRows() bool {
+	return len(v.watchers) > 0 && !slices.ContainsFunc(v.watchers, func(w *watcher) bool { return w.failed })
+}
+
+func rowChanges(in []database.Change) []observe.RowChange {
+	columns := func(in []database.Column) []observe.Column {
+		var out []observe.Column
+		for _, c := range in {
+			out = append(out, observe.Column{Name: c.Name, Text: c.Text, Null: c.Null, Unchanged: c.Unchanged})
+		}
+		return out
+	}
+	out := make([]observe.RowChange, len(in))
+	for i, c := range in {
+		out[i] = observe.RowChange{Commit: c.Commit, Table: c.Table, Op: c.Op, Old: columns(c.Old), New: columns(c.New), Key: c.Key}
+	}
+	return out
 }
 
 // printer keeps lines from different goroutines apart.

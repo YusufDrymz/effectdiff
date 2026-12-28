@@ -29,6 +29,9 @@ type Event struct {
 type Collector struct {
 	// Busy reports whether work is going on that has not produced an event yet.
 	Busy func() bool
+	// Settled runs whenever Settle is done, before the next step can begin. What
+	// has to be fetched, like the changed rows, belongs here.
+	Settled func(ctx context.Context)
 
 	mu     sync.Mutex
 	steps  []window
@@ -132,7 +135,10 @@ func (c *Collector) Settle(ctx context.Context, quiet, limit time.Duration) (set
 				c.steps[n-1].end = now
 			}
 			c.mu.Unlock()
-			return settled, nil
+			if c.Settled != nil {
+				c.Settled(ctx)
+			}
+			return settled, ctx.Err()
 		}
 		c.mu.Unlock()
 		select {

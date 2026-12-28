@@ -97,7 +97,8 @@ test('the language of the page is the first that is known', () => {
   const browser = ['fr-FR', 'pt-PT', 'ja']
   expect(choose({ browser })).toBe('pt-BR')
   expect(choose({ stored: 'de', browser })).toBe('de')
-  expect(choose({ result: 'tr', stored: 'de' })).toBe('tr')
+  expect(choose({ result: 'tr', stored: 'de' })).toBe('de')
+  expect(choose({ result: 'tr', browser })).toBe('tr')
   expect(choose({ query: 'en-XA', result: 'tr' })).toBe('en-XA')
   expect(choose({ query: 'xx', stored: 'zh-CN' })).toBe('zh-CN')
   expect(choose({ browser: ['en-GB'] })).toBe('en')

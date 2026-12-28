@@ -26,7 +26,7 @@ func (f Finding) name() string {
 
 func (f Finding) groupKey() string {
 	switch f.Kind {
-	case Value, WriteValue:
+	case Value, WriteValue, CallValue:
 		return strings.Join([]string{"value", f.name(), strings.Trim(f.Base, `"`), strings.Trim(f.Head, `"`)}, "\x00")
 	case FieldNull, FieldMissing, FieldType, FieldNew:
 		return string(f.Kind) + "\x00" + f.name() // every record has another value

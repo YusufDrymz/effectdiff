@@ -15,6 +15,7 @@ export interface Phrase {
 
 const inResponse = ['field_missing', 'field_null', 'field_type', 'field_new', 'value', 'list_length', 'list_order']
 const inDatabase = ['identity', 'write_value']
+const inCall = (f: Finding) => f.kind === 'call_value' || (f.kind === 'identity' && (f.subject ?? '').includes(' '))
 
 const shortIDs = (s?: string) => s?.replace(/\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '$1…')
 const unquoted = (s?: string) => (s && s.length > 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s)
@@ -37,7 +38,10 @@ export function phrase(f: Finding, several = false): Phrase {
   const placed: Record<string, string> = m.placed
   let template = kinds[f.kind] ?? f.kind
   let subject = f.subject
-  if (inResponse.includes(f.kind) || inDatabase.includes(f.kind)) {
+  if (inCall(f)) {
+    if (several) subject = name(f.subject) ?? subject
+    else if (f.kind === 'call_value') template = placed[f.kind] ?? template
+  } else if (inResponse.includes(f.kind) || inDatabase.includes(f.kind)) {
     subject = (several && name(f.subject)) || f.subject
     if (f.subject === '$') subject = m.whole
     else if (!several) template = placed[f.kind] ?? template
@@ -55,6 +59,8 @@ export function phrase(f: Finding, several = false): Phrase {
     }
     case 'repeated_query':
       return { parts, from: m.timesLong(Number(f.base ?? 0)), to: m.timesLong(Number(f.head ?? 0)), detail: f.subject }
+    case 'call_count':
+      return { parts, from: m.timesLong(Number(f.base ?? 0)), to: m.timesLong(Number(f.head ?? 0)) }
     case 'query_error':
       return { parts, detail: `${f.head ?? ''}: ${f.subject ?? ''}` }
     case 'tests':

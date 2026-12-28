@@ -41,7 +41,7 @@ export interface Choices {
 }
 
 export function choose({ query, result, stored, browser = [] }: Choices): Language {
-  return [query, result, stored, ...browser].map(known).find((l) => l !== undefined) ?? 'en'
+  return [query, stored, result, ...browser].map(known).find((l) => l !== undefined) ?? 'en'
 }
 
 const key = 'effectdiff.lang'

@@ -32,6 +32,7 @@ export const ptBR: Messages = {
   notReached: 'não alcançada',
   bodyDiffers: 'com conteúdo diferente',
   late: 'depois da resposta',
+  stored: 'linhas',
   times: (count) => `×${num(count)}`,
   timesLong: (count) => plural(count, { one: '{n} vez', other: '{n} vezes' }),
   search: 'Filtrar requisições',
@@ -76,6 +77,10 @@ export const ptBR: Messages = {
     query_error: 'Uma consulta agora falha',
     tests: 'Os testes do projeto agora falham',
     queries: 'Outras consultas, mesmo resultado',
+    call_lost: '{subject} não é mais chamado',
+    call_new: '{subject} agora é chamado',
+    call_count: '{subject} é chamado outro número de vezes',
+    call_value: '{subject} mudou',
   },
   placed: {
     field_missing: '{subject} sumiu da resposta',
@@ -87,6 +92,7 @@ export const ptBR: Messages = {
     list_order: '{subject} está em outra ordem na resposta',
     identity: '{subject} aponta para outro registro no banco de dados',
     write_value: '{subject} mudou no banco de dados',
+    call_value: '{subject}: o valor enviado mudou',
   },
   whole: 'A resposta',
 }

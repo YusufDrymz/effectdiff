@@ -31,6 +31,7 @@ export const tr: Messages = {
   notReached: 'ulaşılmadı',
   bodyDiffers: 'içerik farklı',
   late: 'yanıttan sonra',
+  stored: 'satırlar',
   times: (count) => `×${num(count)}`,
   timesLong: (count) => `${num(count)} kez`,
   search: 'İstekleri filtrele',
@@ -74,6 +75,10 @@ export const tr: Messages = {
     query_error: 'Bir sorgu artık hata veriyor',
     tests: 'Projenin testleri artık başarısız',
     queries: 'Sorgular farklı, sonuç aynı',
+    call_lost: '{subject} artık çağrılmıyor',
+    call_new: '{subject} artık çağrılıyor',
+    call_count: '{subject}: çağrı sayısı değişti',
+    call_value: '{subject} değişti',
   },
   placed: {
     field_missing: '{subject} artık yanıtta yok',
@@ -85,6 +90,7 @@ export const tr: Messages = {
     list_order: '{subject}: yanıttaki sıralama değişti',
     identity: '{subject} veritabanında başka bir kaydı gösteriyor',
     write_value: '{subject} veritabanında değişti',
+    call_value: '{subject}: gönderilen değer değişti',
   },
   whole: 'Yanıt',
 }

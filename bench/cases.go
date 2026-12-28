@@ -2,13 +2,14 @@ package main
 
 import "github.com/YusufDrymz/effectdiff/internal/finding"
 
-// change is an edit of shop/main.go.
+// change is an edit of shop/main.go, or of the file named.
 type change struct {
 	name     string
 	old, new string // old has to occur exactly once
 	// What has to be found, at which request. Empty for a harmless change.
 	step int
 	kind finding.Kind
+	file string
 }
 
 const (
@@ -20,6 +21,7 @@ const (
 				return err
 			}
 `
+	stockTrigger = "CREATE TRIGGER stock_changed AFTER UPDATE ON products FOR EACH ROW EXECUTE FUNCTION log_stock();"
 	itemsOfOrder = `(SELECT json_agg(json_build_object('product', i.product_id, 'qty', i.qty) ORDER BY i.id) FROM order_items i WHERE i.order_id = o.id)`
 	collectList  = `	return pgx.CollectRows(rows, pgx.RowToStructByPos[order])
 }
@@ -28,15 +30,15 @@ func (s *shop) order(`
 )
 
 var regressions = []change{
-	{"optional field is always null", "description, price::float8", "NULL::text, price::float8", 1, finding.FieldNull},
-	{"field renamed", `json:"stock"`, `json:"in_stock"`, 1, finding.FieldMissing},
-	{"number became a string", `json:"price"`, `json:"price,string"`, 1, finding.FieldType},
-	{"quantity ignored in the total", "price * float64(i.Qty)", "price", 7, finding.Value},
-	{"created answers 200", "http.StatusCreated", "http.StatusOK", 7, finding.Status},
-	{"bad input is a server error", "errors.Is(err, errEmpty)", "false", 8, finding.Status},
-	{"login is not needed any more", `reply(w, http.StatusUnauthorized, map[string]string{"error": "log in first"})`, `next(w, r, session{customer: "?"})`, 4, finding.Succeeds},
-	{"handler crashes", "reply(w, http.StatusOK, o)", "_ = o\n\t\tpanic(http.ErrAbortHandler)", 11, finding.NoAnswer},
-	{"list is cut off", "ORDER BY o.number", "ORDER BY o.number LIMIT 3", 9, finding.ListLength},
+	{"optional field is always null", "description, price::float8", "NULL::text, price::float8", 1, finding.FieldNull, ""},
+	{"field renamed", `json:"stock"`, `json:"in_stock"`, 1, finding.FieldMissing, ""},
+	{"number became a string", `json:"price"`, `json:"price,string"`, 1, finding.FieldType, ""},
+	{"quantity ignored in the total", "price * float64(i.Qty)", "price", 7, finding.Value, ""},
+	{"created answers 200", "http.StatusCreated", "http.StatusOK", 7, finding.Status, ""},
+	{"bad input is a server error", "errors.Is(err, errEmpty)", "false", 8, finding.Status, ""},
+	{"login is not needed any more", `reply(w, http.StatusUnauthorized, map[string]string{"error": "log in first"})`, `next(w, r, session{customer: "?"})`, 4, finding.Succeeds, ""},
+	{"handler crashes", "reply(w, http.StatusOK, o)", "_ = o\n\t\tpanic(http.ErrAbortHandler)", 11, finding.NoAnswer, ""},
+	{"list is cut off", "ORDER BY o.number", "ORDER BY o.number LIMIT 3", 9, finding.ListLength, ""},
 	{"one query per order", collectList, `	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[order])
 	for i := range list {
 		if err := s.db.QueryRow(ctx, "SELECT customer FROM orders WHERE id = $1", list[i].ID).Scan(&list[i].Customer); err != nil {
@@ -46,29 +48,32 @@ var regressions = []change{
 	return list, err
 }
 
-func (s *shop) order(`, 9, finding.Repeated},
+func (s *shop) order(`, 9, finding.Repeated, ""},
 	{"audit log is gone", `	go s.log(id, "created")
-`, "", 7, finding.WriteLost},
-	{"audit log names another order", `go s.log(id, "created")`, `go s.log("00000000-0000-4000-8000-000000000001", "created")`, 7, finding.Identity},
-	{"audit log is written twice", `go s.log(id, "created")`, `go s.log(id, "created"); go s.log(id, "created")`, 7, finding.WriteNew},
-	{"audit log has another action", `go s.log(id, "created")`, `go s.log(id, "create")`, 7, finding.WriteValue},
-	{"audit log fails", "INSERT INTO audit (order_id, action)", "INSERT INTO audit (order, action)", 7, finding.QueryError},
-	{"stock is not reduced", updateStock, "", 7, finding.WriteLost},
-	{"stock is reduced by one", `WHERE id = $2", i.Qty, i.Product)`, `WHERE id = $2", 1, i.Product)`, 7, finding.WriteValue},
-	{"update without a condition", `"UPDATE orders SET note = $1 WHERE id = $2"`, `"UPDATE orders SET note = $1 WHERE id = $2 OR true"`, 10, finding.WriteChanged},
+`, "", 7, finding.WriteLost, ""},
+	{"audit log names another order", `go s.log(id, "created")`, `go s.log("00000000-0000-4000-8000-000000000001", "created")`, 7, finding.Identity, ""},
+	{"audit log is written twice", `go s.log(id, "created")`, `go s.log(id, "created"); go s.log(id, "created")`, 7, finding.WriteRows, ""},
+	{"audit log has another action", `go s.log(id, "created")`, `go s.log(id, "create")`, 7, finding.WriteValue, ""},
+	{"audit log fails", "INSERT INTO audit (order_id, action)", "INSERT INTO audit (order, action)", 7, finding.QueryError, ""},
+	{"stock is not reduced", updateStock, "", 7, finding.WriteLost, ""},
+	{"stock is reduced by one", `WHERE id = $2", i.Qty, i.Product)`, `WHERE id = $2", 1, i.Product)`, 7, finding.WriteValue, ""},
+	{"update without a condition", `"UPDATE orders SET note = $1 WHERE id = $2"`, `"UPDATE orders SET note = $1 WHERE id = $2 OR true"`, 10, finding.WriteRows, ""},
 	{"order is rolled back", updateStock + `		}
 		return nil
 `, updateStock + `		}
 		_, err := tx.Exec(ctx, "ROLLBACK")
 		return err
-`, 7, finding.WriteLost},
-	{"delete only hides", "DELETE FROM orders WHERE id = $1", "UPDATE orders SET cancelled = true WHERE id = $1", 12, finding.WriteChanged},
-	{"session expires early", "time.Now().Add(time.Hour)", "time.Now().Add(time.Minute)", 6, finding.Value},
+`, 7, finding.WriteLost, ""},
+	{"delete only hides", "DELETE FROM orders WHERE id = $1", "UPDATE orders SET cancelled = true WHERE id = $1", 12, finding.WriteChanged, ""},
+	{"session expires early", "time.Now().Add(time.Hour)", "time.Now().Add(time.Minute)", 6, finding.Value, ""},
 	{"location header is gone", `	w.Header().Set("Location", "/orders/"+id)
-`, "", 7, finding.HeaderMissing},
-	{"cookie is readable by scripts", "HttpOnly: true, ", "", 5, finding.Header},
-	{"response may not be cached", "max-age=60", "no-store", 1, finding.Header},
-	{"broken random pick", "ORDER BY random() LIMIT 2", "ORDER BY random() LIMIT 0", 3, finding.ListLength},
+`, "", 7, finding.HeaderMissing, ""},
+	{"cookie is readable by scripts", "HttpOnly: true, ", "", 5, finding.Header, ""},
+	{"response may not be cached", "max-age=60", "no-store", 1, finding.Header, ""},
+	{"trigger is gone", stockTrigger, "", 7, finding.WriteLost, "schema.sql"},
+	{"trigger writes another value", "OLD.stock, NEW.stock", "NEW.stock, OLD.stock", 7, finding.WriteValue, "schema.sql"},
+	{"items are left behind", "REFERENCES orders ON DELETE CASCADE", "", 12, finding.WriteLost, "schema.sql"},
+	{"broken random pick", "ORDER BY random() LIMIT 2", "ORDER BY random() LIMIT 0", 3, finding.ListLength, ""},
 }
 
 var refactorings = []change{
@@ -86,6 +91,7 @@ var refactorings = []change{
 			return err
 		}
 `},
+	{name: "stock is updated by another statement", old: "UPDATE products SET stock = stock - $1 WHERE id = $2", new: "UPDATE products AS p SET stock = p.stock + d.delta FROM (SELECT -$1::int AS delta) d WHERE p.id = $2"},
 	{name: "id is made by the service", old: `"INSERT INTO orders (customer, total) VALUES ($1, $2) RETURNING id::text", customer, total)`, new: `"INSERT INTO orders (id, customer, total) VALUES (md5(random()::text)::uuid, $1, $2) RETURNING id::text", customer, total)`},
 	{name: "simple query protocol", old: `	db, err := pgxpool.NewWithConfig(`, new: `	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	db, err := pgxpool.NewWithConfig(`},

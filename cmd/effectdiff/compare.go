@@ -256,8 +256,8 @@ func (c *comparison) version(name string, tree source.Tree, like *version) *vers
 func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compare.Run, error) {
 	collectors := make([]*observe.Collector, len(versions))
 	for i, v := range versions {
-		collectors[i] = &observe.Collector{Busy: v.busy}
-		v.onQuery = collectors[i].AddQuery
+		collectors[i] = &observe.Collector{Busy: v.busy, Settled: v.readRows}
+		v.onQuery, v.onRows = collectors[i].AddQuery, collectors[i].AddRows
 	}
 	if err := startAll(ctx, c.reg, c.cfg, versions); err != nil {
 		return nil, err
@@ -278,7 +278,7 @@ func (c *comparison) execute(ctx context.Context, versions ...*version) ([]compa
 				d := driver.Driver{URL: v.inst.URL, Collector: collectors[i], Quiet: c.cfg.Settle.Quiet, Limit: c.cfg.Settle.Limit}
 				results, err = d.Run(ctx, c.scenarios)
 			}
-			runs[i] = compare.Run{Started: v.seeded, Results: results, Stray: collectors[i].Events(observe.NoStep)}
+			runs[i] = compare.Run{Started: v.seeded, Results: results, Stray: collectors[i].Events(observe.NoStep), Rows: v.knowsRows()}
 			failures[i] = failure
 			errs <- err
 		}()

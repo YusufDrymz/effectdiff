@@ -32,6 +32,7 @@ export const es: Messages = {
   notReached: 'no se alcanzó',
   bodyDiffers: 'con otro contenido',
   late: 'después de la respuesta',
+  stored: 'filas',
   times: (count) => `×${num(count)}`,
   timesLong: (count) => plural(count, { one: '{n} vez', other: '{n} veces' }),
   search: 'Filtrar peticiones',
@@ -76,6 +77,10 @@ export const es: Messages = {
     query_error: 'Una consulta ahora falla',
     tests: 'Los tests del proyecto ahora fallan',
     queries: 'Otras consultas, mismo resultado',
+    call_lost: '{subject} ya no se llama',
+    call_new: '{subject} ahora se llama',
+    call_count: '{subject} se llama otro número de veces',
+    call_value: '{subject} cambió',
   },
   placed: {
     field_missing: '{subject} desapareció de la respuesta',
@@ -87,6 +92,7 @@ export const es: Messages = {
     list_order: '{subject} está en otro orden en la respuesta',
     identity: '{subject} apunta a otro registro en la base de datos',
     write_value: '{subject} cambió en la base de datos',
+    call_value: '{subject}: cambió el valor enviado',
   },
   whole: 'La respuesta',
 }

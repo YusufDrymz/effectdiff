@@ -30,6 +30,7 @@ export const zhCN: Messages = {
   notReached: '未执行到',
   bodyDiffers: '内容不同',
   late: '响应之后',
+  stored: '行',
   times: (count) => `×${num(count)}`,
   timesLong: (count) => `${num(count)} 次`,
   search: '筛选请求',
@@ -73,6 +74,10 @@ export const zhCN: Messages = {
     query_error: '有一条语句现在执行失败',
     tests: '项目的测试现在失败了',
     queries: '语句不同，结果相同',
+    call_lost: '不再调用 {subject}',
+    call_new: '现在会调用 {subject}',
+    call_count: '{subject} 的调用次数变了',
+    call_value: '{subject} 变了',
   },
   placed: {
     field_missing: '响应中的 {subject} 不见了',
@@ -84,6 +89,7 @@ export const zhCN: Messages = {
     list_order: '响应中的 {subject} 顺序变了',
     identity: '数据库中的 {subject} 指向了另一条记录',
     write_value: '数据库中的 {subject} 变了',
+    call_value: '{subject} 发送的值变了',
   },
   whole: '响应',
 }

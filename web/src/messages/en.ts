@@ -33,6 +33,7 @@ export const en = {
   notReached: 'not reached',
   bodyDiffers: 'with different content',
   late: 'after the response',
+  stored: 'rows',
   times: (count: number) => `×${num(count)}`,
   timesLong: (count: number) => plural(count, { one: 'once', other: '{n} times' }),
   search: 'Filter requests',
@@ -79,6 +80,10 @@ export const en = {
     query_error: 'A statement fails now',
     tests: 'The tests of the project fail now',
     queries: 'Other statements, same result',
+    call_lost: '{subject} is not called any more',
+    call_new: '{subject} is called now',
+    call_count: '{subject} is called more or less often',
+    call_value: '{subject} changed',
   },
   // The same, said of a single place.
   placed: {
@@ -91,6 +96,7 @@ export const en = {
     list_order: '{subject} is in a different order in the response',
     identity: '{subject} points to another record in the database',
     write_value: '{subject} changed in the database',
+    call_value: '{subject} is sent as another value',
   },
   // Stands for the subject when it is the response as a whole.
   whole: 'The response',

@@ -73,8 +73,8 @@ func trace(ctx context.Context, reg *cleanup.Registry, cfg *config.Config, runID
 	_, _ = fmt.Fprintf(stderr, "starting %s...\n", describe(tree))
 	v := newVersion("head", tree, runID, cfg, opts.WorkDir, stderr)
 	defer v.close()
-	events := &observe.Collector{Busy: v.busy}
-	v.onQuery = events.AddQuery
+	events := &observe.Collector{Busy: v.busy, Settled: v.readRows}
+	v.onQuery, v.onRows = events.AddQuery, events.AddRows
 	if err := startAll(ctx, reg, cfg, []*version{v}); err != nil {
 		return err
 	}
@@ -146,9 +146,28 @@ func printEvents(w io.Writer, events []observe.Event) {
 }
 
 func eventText(e observe.Event) string {
-	text := queryText(*e.Query)
+	var text string
+	switch {
+	case e.Row != nil:
+		return "  wrote: " + e.Row.Op + " " + e.Row.Table
+	case e.Call != nil:
+		text = callText(*e.Call)
+	default:
+		text = queryText(*e.Query)
+	}
 	if e.Late {
 		text = "after the response: " + text
 	}
 	return text
+}
+
+func callText(c observe.Call) string {
+	result := fmt.Sprint(c.Status)
+	switch {
+	case c.Unrecorded:
+		result = "not recorded"
+	case c.Err != "":
+		result = c.Err
+	}
+	return c.Method + " " + c.URL + "  -> " + result
 }

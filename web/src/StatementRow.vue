@@ -31,6 +31,7 @@ const lines = (count: number) => Math.min(count, 16)
   <li class="event" :class="{ differs: !same }">
     <span v-if="same || row.kind === 'values'" class="mark" :class="same ? 'same' : 'values'" aria-hidden="true"><i class="old" /><i class="new" /></span>
     <span v-if="row.late" class="late">{{ m.late }}</span>
+    <span v-if="row.stored" class="late">{{ m.stored }}</span>
     <code v-for="s in sides" :key="s.side" :class="[s.side, { repeated: s.side !== 'both' && s.count > 1 }]" :style="{ '--n': lines(s.count) }">
       <span>{{ s.sql }}</span><b v-if="s.count > 1 || row.kind === 'count'">{{ m.times(s.count) }}</b><em v-if="s.note">{{ s.note }}</em>
     </code>
