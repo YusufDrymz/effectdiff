@@ -45,7 +45,7 @@ To report without blocking, set `continue-on-error: true` on the step.
 
 | Input | Default | Meaning |
 |---|---|---|
-| `version` | `source` | `source` builds the action's checkout with Go. `v1.2.3` or `latest` downloads a release, once there are releases |
+| `version` | `source` | `source` builds the action's checkout with Go. `v1.2.3` or `latest` downloads a release |
 | `config` | `effectdiff.yaml` | Config file, relative to `working-directory` |
 | `args` | | More arguments of `effectdiff run`, such as `-- npm test`. Split at spaces and newlines, without quoting |
 | `working-directory` | `.` | Directory to run in |
@@ -161,13 +161,30 @@ Workflows that run on `workflow_run` only start once they are on the default bra
 
 ### Releases
 
-There are none yet. The action expects these files at a release `v1.2.3`:
+With `version: v1.2.3` the action downloads these files of the release:
 
 - `effectdiff_1.2.3_<linux|darwin>_<amd64|arm64>.tar.gz` with the binary `effectdiff`
 - `checksums.txt` with a `sha256sum` line for each
 
 The checksum finds a broken download. It does not protect against a release that someone
 replaced. Pin the action to a commit if that matters to you.
+
+## The image
+
+`ghcr.io/yusufdrymz/effectdiff` holds effectdiff, git and the docker command, for Linux machines
+where only Docker is installed. The service has to be built by its `dockerfile`, as the image has no
+compilers:
+
+```sh
+docker run --rm --network host \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /tmp:/tmp -v "$PWD:$PWD" -w "$PWD" \
+  ghcr.io/yusufdrymz/effectdiff run
+```
+
+`$PWD` has to be the root of the repository. The paths must be the same inside and outside, because
+the Docker of the machine mounts files from them. Whoever has the socket controls that Docker, and
+the files in `.effectdiff` will belong to root. With Docker Desktop, install the binary instead.
 
 ## GitLab
 
