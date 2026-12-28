@@ -79,7 +79,7 @@ Flags of every command:
 		Differ:             Plural{"{different} of {n} requests behave differently", "{different} of {n} requests behave differently"},
 		Accepted:           Plural{"{n} accepted", "{n} accepted"},
 		Unstable:           Plural{"{n} unstable, not seen in every run", "{n} unstable, not seen in every run"},
-		HarmlessCount:      Plural{`{n} harmless changes, see "effectdiff show"`, `{n} harmless changes, see "effectdiff show"`},
+		HarmlessCount:      Plural{`{n} harmless change, see "effectdiff show"`, `{n} harmless changes, see "effectdiff show"`},
 		Unused:             "no longer needed in accepted.yaml: {request} {change}",
 		Details:            "Details:",
 		Report:             "Report:",
