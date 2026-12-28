@@ -41,7 +41,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	// The reader of the server must not be read again: an error there, such as the
 	// deadline below, cancels the request. Keep what it has and go on without it.
-	early, _ := rw.Reader.Peek(rw.Reader.Buffered())
+	early, _ := rw.Peek(rw.Reader.Buffered())
 	c := &tunnelConn{Conn: conn, r: bufio.NewReader(io.MultiReader(bytes.NewReader(bytes.Clone(early)), conn)),
 		host: host, p: p}
 	if !p.track(c) {

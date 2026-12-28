@@ -7,6 +7,11 @@ linters:
     - misspell
     - revive
     - unconvert
+  exclusions:
+    rules:
+      # Spanish and Portuguese are not misspelled English.
+      - path: internal/i18n/
+        linters: [misspell]
 formatters:
   enable:
     - gofmt

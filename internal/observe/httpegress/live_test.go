@@ -34,7 +34,7 @@ func TestBothModes(t *testing.T) {
 			if tt.proto != "" {
 				c = f.client(t, tt.h2)
 			}
-			resp, body := send(t, c, "POST", tt.url, "hello")
+			resp, body := send(t, c, "POST", tt.url, "hello") //nolint:bodyclose // send closes it
 			if body != "hello" || resp.StatusCode != 200 {
 				t.Fatalf("got %d %q", resp.StatusCode, body)
 			}
@@ -86,7 +86,7 @@ func TestPlainHTTPAndUnknownHosts(t *testing.T) {
 			if tt.name == "loopback" {
 				use = through
 			}
-			resp, body := send(t, use, "GET", tt.url, "")
+			resp, body := send(t, use, "GET", tt.url, "") //nolint:bodyclose // send closes it
 			if resp.StatusCode != tt.status || !strings.Contains(body, tt.body) {
 				t.Fatalf("got %d %q", resp.StatusCode, body)
 			}
@@ -109,7 +109,7 @@ func connectTo(t *testing.T, proxy, host string) (net.Conn, *bufio.Reader) {
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	_, _ = fmt.Fprintf(c, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", host, host)
 	r := bufio.NewReader(c)
-	resp, err := http.ReadResponse(r, &http.Request{Method: "CONNECT"})
+	resp, err := http.ReadResponse(r, &http.Request{Method: "CONNECT"}) //nolint:bodyclose // the answer to CONNECT has none
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatal(resp, err)
 	}

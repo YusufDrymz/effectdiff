@@ -84,7 +84,7 @@ func Up(ctx context.Context, reg *cleanup.Registry, spec Spec) (*Project, error)
 	err = c.run(waitCtx, reg, s.log, project, s.file, "up", "-d", "--no-build", "--quiet-pull")
 	var services map[string]Service
 	if err == nil {
-		services, err = s.wait(waitCtx, images, declared)
+		services, err = s.wait(waitCtx, declared)
 	}
 	if err != nil {
 		if ctx.Err() != nil {

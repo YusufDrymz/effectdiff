@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"slices"
 )
 
 // Capability flags.
@@ -33,7 +34,7 @@ func readGreeting(r io.Reader) ([]byte, error) {
 	if size == 0 || size > maxGreeting {
 		return nil, errPacket
 	}
-	packet := append(head, make([]byte, size)...)
+	packet := slices.Concat(head, make([]byte, size))
 	if _, err := io.ReadFull(r, packet[headerSize:]); err != nil {
 		return nil, err
 	}

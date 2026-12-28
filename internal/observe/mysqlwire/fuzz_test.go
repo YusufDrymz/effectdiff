@@ -38,7 +38,7 @@ func FuzzSession(f *testing.F) {
 
 func FuzzRestrict(f *testing.F) {
 	f.Add([]byte("\x0a8.4.0\x00123456789012345678901234567890123456789012345"))
-	f.Fuzz(func(t *testing.T, body []byte) {
+	f.Fuzz(func(_ *testing.T, body []byte) {
 		if len(body) > 0 {
 			_, _ = restrict(body)
 		}

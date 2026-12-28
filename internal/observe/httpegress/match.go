@@ -55,7 +55,7 @@ func (r request) loose() string { return r.method + " " + r.path + "?" + r.query
 func (e entry) loose() string { return e.Method + " " + e.Path + "?" + e.Query }
 
 // comparable makes bodies that mean the same equal.
-func comparable(body []byte) string {
+func canonicalBody(body []byte) string {
 	if v, err := decodeJSON(body); err == nil {
 		return string(encodeJSON(v))
 	}
@@ -76,7 +76,7 @@ func (p *Proxy) replay(target string, r request) (int, http.Header, []byte, bool
 	s.mu.Unlock()
 
 	var exact, loose []int
-	body := comparable(r.body)
+	body := canonicalBody(r.body)
 	for i, e := range entries {
 		// The file may have been edited by hand, so its side is brought into the
 		// same form.
@@ -86,7 +86,7 @@ func (p *Proxy) replay(target string, r request) (int, http.Header, []byte, bool
 		}
 		loose = append(loose, i)
 		stored, _ := h.body(http.Header(e.Request.Header).Get("Content-Type"), e.Request.body())
-		if comparable(stored) == body {
+		if canonicalBody(stored) == body {
 			exact = append(exact, i)
 		}
 	}

@@ -127,7 +127,7 @@ func TestSecretsNeverReachDisk(t *testing.T) {
 		{"/text", form, "--abc\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nPLANTED-part\r\n--abc--\r\n"},
 		{"/text", "text/plain", "token: PLANTED-plain"},
 	}
-	do := func(f *fixture, c *http.Client, base string) (answers []string) {
+	do := func(c *http.Client, base string) (answers []string) {
 		for _, r := range requests {
 			h := append([]string{"Content-Type", r.contentType}, header...)
 			_, body := send(t, c, "POST", base+r.path+query, r.body, h...)
@@ -135,7 +135,7 @@ func TestSecretsNeverReachDisk(t *testing.T) {
 		}
 		return answers
 	}
-	do(f, c, api)
+	do(c, api)
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestSecretsNeverReachDisk(t *testing.T) {
 
 	// The incoming side is hidden the same way, so it is found again.
 	g := recorded(t, open(t, dir), false, nil)
-	do(g, g.client(t, false), api)
+	do(g.client(t, false), api)
 	for _, call := range g.seen() {
 		if call.Unrecorded || call.Status != 200 {
 			t.Errorf("not found: %s %d", call.URL, call.Status)

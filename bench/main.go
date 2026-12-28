@@ -25,7 +25,13 @@ type outcome struct {
 func main() {
 	parallel := flag.Int("parallel", 4, "comparisons at the same time")
 	only := flag.String("run", "", "only changes whose name contains this")
+	part := flag.String("part", "1/1", "which part of the changes, to spread them over several machines")
 	flag.Parse()
+	var n, of int
+	if _, err := fmt.Sscanf(*part, "%d/%d", &n, &of); err != nil || n < 1 || n > of {
+		fmt.Fprintf(os.Stderr, "bench: -part %s is not like 1/3\n", *part)
+		os.Exit(2)
+	}
 
 	bin, err := filepath.Abs("bin/effectdiff")
 	if err == nil {
@@ -41,8 +47,8 @@ func main() {
 		changes []change
 	}{{"Regressions", regressions}, {"Refactorings", refactorings}} {
 		var changes []change
-		for _, c := range group.changes {
-			if strings.Contains(c.name, *only) {
+		for i, c := range group.changes {
+			if strings.Contains(c.name, *only) && i%of == n-1 {
 				changes = append(changes, c)
 			}
 		}

@@ -96,7 +96,7 @@ func (s *session) result(o *op, body []byte, size int, end bool) error {
 			s.fail(o, &r)
 		case first == headerInfile && o.com == comQuery:
 			s.infile = true
-		case first == headerOK && !(optional && size < 7):
+		case first == headerOK && (!optional || size >= 7):
 			s.ok(o, &r)
 		default:
 			metadata := !optional || r.uint(1) == 1

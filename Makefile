@@ -8,7 +8,7 @@ test:
 
 # Needs Docker. Fails when a regression is missed or a refactoring raises an alarm.
 bench: build
-	go run ./bench
+	go run ./bench $(ARGS)
 
 # Builds the page of the report into internal/htmlreport. Commit the result.
 web:

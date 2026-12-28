@@ -113,9 +113,7 @@ func declaredPorts(svc map[string]any) []port {
 		out = append(out, port{target, protocol(str(m["protocol"])), str(m["host_ip"]), scalar(m["published"])})
 	}
 	for _, v := range list(svc["expose"]) {
-		for _, target := range portRange(scalar(v)) {
-			out = append(out, target)
-		}
+		out = append(out, portRange(scalar(v))...)
 	}
 	return out
 }

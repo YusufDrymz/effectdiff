@@ -77,7 +77,7 @@ func (s *starter) containers(ctx context.Context) ([]container, error) {
 
 // wait returns the services once every container is healthy, accepts connections
 // or has done its work.
-func (s *starter) wait(ctx context.Context, images map[string]image, declared map[string][]port) (map[string]Service, error) {
+func (s *starter) wait(ctx context.Context, declared map[string][]port) (map[string]Service, error) {
 	for {
 		all, err := s.containers(ctx)
 		if err != nil {
@@ -98,7 +98,7 @@ func (s *starter) wait(ctx context.Context, images map[string]image, declared ma
 			}
 		}
 		if pending == "" {
-			return s.services(all, images), nil
+			return s.services(all), nil
 		}
 		select {
 		case <-ctx.Done():
@@ -151,7 +151,7 @@ func open(address string) bool {
 	return n > 0 || errors.As(err, &timeout) && timeout.Timeout()
 }
 
-func (s *starter) services(all []container, images map[string]image) map[string]Service {
+func (s *starter) services(all []container) map[string]Service {
 	out := map[string]Service{}
 	for name, v := range object(s.t.model["services"]) {
 		svc := object(v)

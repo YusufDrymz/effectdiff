@@ -81,8 +81,7 @@ func (h *hider) header(in http.Header) http.Header {
 	for name, values := range in {
 		for _, v := range values {
 			switch {
-			// Rate limit headers count tokens, they do not hold one.
-			case secretName(name) && !(strings.HasSuffix(normal(name), "tokens") && v != "" && v[0] >= '0' && v[0] <= '9'):
+			case secretName(name) && !isCount(name, v):
 				v = h.hide(v)
 			default:
 				v = h.urlText(v)
@@ -173,4 +172,9 @@ func (h *hider) json(v any, name string, all bool) (any, bool) {
 		}
 	}
 	return v, changed
+}
+
+// isCount recognizes rate limits such as "X-RateLimit-Remaining-Tokens: 100".
+func isCount(name, v string) bool {
+	return strings.HasSuffix(normal(name), "tokens") && v != "" && v[0] >= '0' && v[0] <= '9'
 }
